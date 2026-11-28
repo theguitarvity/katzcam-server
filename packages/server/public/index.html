@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KatzCam</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<form id="login" class="login box" hidden>
+  <h1>KatzCam</h1>
+  <p class="muted">Digite a senha de acesso do seu servidor.</p>
+  <input id="login-password" type="password" autocomplete="current-password" aria-label="Senha de acesso">
+  <button class="primary">Entrar</button>
+  <p id="login-error" class="error"></p>
+</form>
+
+<div id="app" class="shell" hidden>
+  <nav class="side">
+    <div class="brand">KatzCam <span>servidor</span></div>
+    <h4>Casa</h4>
+    <button data-page="cameras" class="nav">Câmeras</button>
+    <h4>Configurar</h4>
+    <button data-page="connect" class="nav">Conectar câmera</button>
+    <button data-page="security" class="nav">Segurança</button>
+  </nav>
+
+  <main>
+    <section data-view="cameras">
+      <header><h2>Câmeras</h2><p class="muted">Direto na sua rede, sem nuvem.</p></header>
+      <div id="camera-list" class="grid"></div>
+    </section>
+
+    <section data-view="live" hidden>
+      <header class="row"><button id="back" class="ghost">‹ Câmeras</button><h2 id="live-name"></h2><button id="remove" class="ghost danger">Remover</button></header>
+      <div class="live">
+        <div class="box">
+          <canvas id="view" width="640" height="360"></canvas>
+          <div class="box-body">
+            <div id="lenses" class="chips" hidden>
+              <button class="chip on" data-lens="top">Lente de cima</button>
+              <button class="chip" data-lens="bottom">Lente de baixo</button>
+              <button class="chip" data-lens="both">As duas</button>
+            </div>
+            <div class="row"><button id="sound" class="chip">Ouvir</button><button id="talk" class="chip">Segure para falar</button><span id="status" class="muted"></span></div>
+          </div>
+        </div>
+        <div class="box box-body">
+          <h3>Movimento</h3>
+          <p id="locked" class="locked" hidden></p>
+          <div id="ptz" class="box-body flush">
+            <div id="stick" aria-label="Joystick"><div id="knob"></div></div>
+            <label>Passos por toque <select id="steps"><option selected>1</option><option>3</option><option>6</option><option>12</option></select></label>
+          </div>
+          <h3>Áudio</h3>
+          <label>Taxa da fala <select id="rate"><option>8000</option><option>16000</option></select></label>
+        </div>
+      </div>
+    </section>
+
+    <section data-view="connect" hidden>
+      <header><h2>Conectar câmera</h2><p class="muted">Quatro passos. O teste mostra o que a sua câmera realmente oferece.</p></header>
+      <ol class="steps">
+        <li class="box box-body"><h3>1. Ligue a câmera na sua rede</h3><p>Use o cabo ou o Wi-Fi do roteador. Se ela funciona no app do fabricante, já está na rede.</p></li>
+        <li class="box box-body"><h3>2. Fixe o endereço IP</h3><p>No painel do roteador, reserve um IP para a câmera, para ele não mudar.</p></li>
+        <li class="box box-body"><h3>3. Tenha a senha de acesso local</h3><p>É a senha usada por gravadores e programas de terceiros (RTSP/NVR), definida no app do fabricante. Não é a senha da sua conta.</p></li>
+        <li class="box box-body">
+          <h3>4. Teste e salve</h3>
+          <form id="connect-form" class="form-grid">
+            <label>Nome <input name="name" placeholder="Quintal"></label>
+            <label>Endereço IP <input name="host" required></label>
+            <label>Usuário <input name="user" value="admin"></label>
+            <label>Senha local <input name="password" type="password" required autocomplete="off"></label>
+            <label class="check"><input name="move" type="checkbox" checked> mover a lente um passo no teste</label>
+            <button class="primary">Testar câmera</button>
+          </form>
+          <ul id="checks" class="checks"></ul>
+          <button id="save" class="primary" hidden>Salvar câmera</button>
+        </li>
+      </ol>
+    </section>
+
+    <section data-view="security" hidden>
+      <header><h2>Segurança</h2></header>
+      <div class="box box-body">
+        <p><strong>Algumas câmeras aceitam movimento e fala sem nenhuma senha</strong>, e há modelos com telnet aberto. Qualquer aparelho na mesma rede pode usá-las.</p>
+        <ul>
+          <li>Coloque as câmeras em uma rede separada (VLAN ou rede de convidados).</li>
+          <li>Bloqueie no roteador o acesso da câmera à internet, se não precisar do app do fabricante.</li>
+          <li>Não publique este servidor na internet. De fora de casa, use uma VPN.</li>
+          <li>As senhas das câmeras ficam na pasta de dados do servidor. Proteja essa máquina.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

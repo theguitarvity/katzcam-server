@@ -183,6 +183,10 @@ export class RtspSession {
           nonce: /nonce="([^"]*)"/.exec(challenge)?.[1] ?? '',
         };
         reply = await this.send(method, uri, extra);
+        // Seen on a real camera: wrong credentials get 400, not 401.
+        if (reply.status === 400 || reply.status === 401 || reply.status === 403) {
+          throw new RtspError('wrong user or camera password', 401);
+        }
       }
       if (reply.status !== 200) throw new RtspError(`${method}: camera answered ${reply.status}`, reply.status);
       return reply;

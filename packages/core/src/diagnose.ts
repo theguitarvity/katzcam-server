@@ -6,7 +6,14 @@ import { sleep, type Platform } from './platform.ts';
 import { onvifMove } from './ptz.ts';
 import { RtspError, RtspSession } from './rtsp.ts';
 
-export type Check = { id: string; title: string; result: 'ok' | 'fail' | 'warn' | 'skipped'; detail: string };
+export type Check = {
+  id: string;
+  title: string;
+  result: 'ok' | 'fail' | 'warn' | 'skipped';
+  detail: string;
+  /** Values a client needs to configure itself; never secrets. */
+  data?: Record<string, string | number>;
+};
 
 export type DiagnoseOptions = {
   host: string;
@@ -35,8 +42,8 @@ async function isOpen(platform: Platform, host: string, port: number): Promise<b
 export async function diagnose(platform: Platform, options: DiagnoseOptions): Promise<Check[]> {
   const { host, password, user, rtspPort = 554, onvifPorts = [5000, 80, 8000, 8899], seconds = 10 } = options;
   const checks: Check[] = [];
-  const add = (id: string, title: string, result: Check['result'], detail: string) => {
-    const check = { id, title, result, detail };
+  const add = (id: string, title: string, result: Check['result'], detail: string, data?: Check['data']) => {
+    const check: Check = data ? { id, title, result, detail, data } : { id, title, result, detail };
     checks.push(check);
     options.onCheck?.(check);
   };
@@ -108,7 +115,7 @@ export async function diagnose(platform: Platform, options: DiagnoseOptions): Pr
   if (!profile || !onvifPort) {
     add('onvif', 'ONVIF', 'fail', `no ONVIF media service on ports ${onvifPorts.join(', ')}; PTZ is not available`);
   } else {
-    add('onvif', 'ONVIF', 'ok', `port ${onvifPort}, profile ${profile}`);
+    add('onvif', 'ONVIF', 'ok', `port ${onvifPort}, profile ${profile}`, { port: onvifPort, profile });
     if (!options.move) add('ptz', 'PTZ movement', 'skipped', 'not tried; run again allowing movement');
     else {
       try {
@@ -139,4 +146,25 @@ export async function diagnose(platform: Platform, options: DiagnoseOptions): Pr
   } else add('telnet', 'Telnet', 'ok', 'port 23 closed');
 
   return checks;
+}
+
+export type Capabilities = {
+  /** The smaller stream survives packet loss far better, when there is one. */
+  videoPath: '/onvif1' | '/onvif2';
+  sound: boolean;
+  ptz: { port: number; profile: string } | null;
+  talk: boolean;
+};
+
+/** What a client should offer for a camera, from its diagnosis. */
+export function capabilitiesFrom(checks: Check[]): Capabilities {
+  const find = (id: string) => checks.find(c => c.id === id);
+  const works = (id: string) => !!find(id) && find(id)!.result !== 'fail';
+  const onvif = find('onvif');
+  return {
+    videoPath: find('video-onvif2')?.result === 'ok' ? '/onvif2' : '/onvif1',
+    sound: works('audio-onvif1'),
+    ptz: onvif?.data ? { port: Number(onvif.data.port), profile: String(onvif.data.profile) } : null,
+    talk: works('talk'),
+  };
 }

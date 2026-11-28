@@ -3,9 +3,22 @@
 Use your own IP camera on your own network, without the maker's cloud or app:
 video, sound, talk-back and pan/tilt, straight from the camera.
 
-**Status: early.** Today this repository has the protocol library and a camera
-diagnosis. The self-hosted web interface and the Frigate integration are not here
-yet.
+**Status: early.** There is a protocol library, a camera diagnosis and a first web
+interface (connect a camera, watch, listen, talk, move). The Frigate integration
+is not here yet.
+
+## Run the web interface
+
+Needs Node 22.18 or newer and `openssl`.
+
+    npm install
+    npm start                              # this machine: http://127.0.0.1:8080
+    KATZCAM_HOST=<lan ip> npm start        # your network, https (self-signed)
+
+The access password is generated in `data/access.json` (or set
+`KATZCAM_PASSWORD`). Camera passwords are stored in `data/`, unencrypted, readable
+only by your user: protect that machine, and never expose the server to the
+internet. Docker packaging is not done yet.
 
 ## Check your camera
 
@@ -42,6 +55,7 @@ Run this only against cameras you own or are allowed to manage.
 
 - `packages/core` — protocol code, no runtime dependencies; sockets and MD5 are
   injected (`@katzcam/core/node` provides them for Node).
+- `packages/server` — the self-hosted web interface.
 
 ## License
 

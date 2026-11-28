@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import test from 'node:test';
 
 import { alawToPcm, fromBase64, toBase64 } from '../src/bytes.ts';
-import { diagnose } from '../src/diagnose.ts';
+import { capabilitiesFrom, diagnose } from '../src/diagnose.ts';
 import { framePacket } from '../src/intercom.ts';
 import { nodePlatform } from '../src/node.ts';
 import { Ptz, RANGE, type Vector } from '../src/ptz.ts';
@@ -63,4 +64,29 @@ test('diagnosis stops early, and leaks nothing, when the camera is unreachable',
   const checks = await diagnose(nodePlatform, { host: '127.0.0.1', password: 'secret-value', rtspPort: 1 });
   assert.deepEqual(checks.map(c => [c.id, c.result]), [['rtsp-port', 'fail']]);
   assert.ok(!JSON.stringify(checks).includes('secret-value'));
+});
+
+test('capabilities follow the diagnosis', () => {
+  const check = (id: string, result: 'ok' | 'fail', data?: Record<string, string | number>) => ({ id, title: id, result, detail: '', data });
+  assert.deepEqual(
+    capabilitiesFrom([check('video-onvif2', 'fail'), check('audio-onvif1', 'ok'), check('onvif', 'ok', { port: 5000, profile: 'P0' }), check('talk', 'fail')]),
+    { videoPath: '/onvif1', sound: true, ptz: { port: 5000, profile: 'P0' }, talk: false },
+  );
+});
+
+test('a camera that answers 400 to wrong credentials is reported as a wrong password', async () => {
+  const server = net.createServer(socket =>
+    socket.on('data', data => {
+      const text = data.toString();
+      const cseq = /CSeq: (\d+)/.exec(text)?.[1];
+      const status = text.startsWith('OPTIONS') ? '200 OK' : text.includes('Authorization') ? '400 Bad Request' : '401 Unauthorized';
+      socket.write(`RTSP/1.0 ${status}\r\nCSeq: ${cseq}\r\nWWW-Authenticate: Digest realm="r", nonce="n"\r\n\r\n`);
+    }),
+  );
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as net.AddressInfo;
+  const checks = await diagnose(nodePlatform, { host: '127.0.0.1', password: 'wrong', rtspPort: port });
+  server.close();
+  assert.deepEqual(checks.map(c => [c.id, c.result]), [['rtsp-port', 'ok'], ['video-onvif1', 'fail']]);
+  assert.equal(checks[1].detail, 'wrong user or camera password');
 });
