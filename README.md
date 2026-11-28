@@ -1,4 +1,7 @@
+<p align="center"><img src="docs/logo.svg" width="112" alt="KatzCam logo"></p>
+
 # KatzCam Server
+
 
 Use your own IP camera on your own network, without the maker's cloud or app:
 video, sound, talk-back and pan/tilt, straight from the camera.
@@ -119,6 +122,14 @@ Run this only against cameras you own or are allowed to manage.
   `infrastructure`, `presentation`, wired in `src/server.ts`.
 
 Rules for changing the code are in [AGENTS.md](AGENTS.md).
+
+## Support the project
+
+KatzCam is built on personal time and money. It is free and open source, and stays
+that way. If it is useful to you, you can help pay for cameras to test and the
+time to add new brands:
+
+**[Support on Patreon](https://www.patreon.com/c/mrlopito)**
 
 ## License
 

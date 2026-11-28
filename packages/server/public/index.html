@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KatzCam</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <form id="login" class="login box" hidden>
-  <h1>KatzCam</h1>
+  <img class="logo-big" src="/logo.svg" alt="">
+  <h1>Katz<span>Cam</span></h1>
   <p class="muted">Entre com o seu acesso deste servidor.</p>
   <input id="login-user" autocomplete="username" autocapitalize="none" placeholder="usuário (admin)" aria-label="Usuário">
   <input id="login-password" type="password" autocomplete="current-password" aria-label="Senha de acesso" placeholder="senha">
@@ -18,7 +20,7 @@
 
 <div id="app" class="shell" hidden>
   <nav class="side">
-    <div class="brand">KatzCam <span>servidor</span></div>
+    <div class="brand"><img src="/logo.svg" alt=""> Katz<b>Cam</b> <span>servidor</span></div>
     <h4>Casa</h4>
     <button data-page="cameras" class="nav">Câmeras</button>
     <h4 data-admin>Configurar</h4>
@@ -26,6 +28,7 @@
     <button data-page="people" class="nav" data-admin>Pessoas e grupos</button>
     <h4>Ajuda</h4>
     <button data-page="security" class="nav">Segurança</button>
+    <a class="nav support" href="https://www.patreon.com/c/mrlopito" target="_blank" rel="noopener noreferrer">♥ Apoiar o projeto</a>
     <div class="me"><strong id="me-name"></strong><button id="change-password" class="ghost">Trocar senha</button><button id="logout" class="ghost">Sair</button></div>
   </nav>
 

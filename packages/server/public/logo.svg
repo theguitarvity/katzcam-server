@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="KatzCam">
+  <defs><linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc468"/><stop offset="1" stop-color="#e8921e"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#amber)"/>
+  <g fill="#17171a"><path d="M205 470 232 150 470 262Z"/><path d="M819 470 792 150 554 262Z"/><circle cx="512" cy="575" r="335"/></g>
+  <circle cx="512" cy="580" r="250" fill="#1d1300"/>
+  <circle cx="512" cy="580" r="215" fill="#f2a93b"/>
+  <ellipse cx="512" cy="580" rx="62" ry="170" fill="#1d1300"/>
+  <circle cx="566" cy="520" r="34" fill="#fff4e0"/>
+</svg>
