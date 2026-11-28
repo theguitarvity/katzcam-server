@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "npm run build -w @katzcam/core",
-    "test": "npm run build && npm test -w @katzcam/core",
+    "test": "npm run build && npm test --workspaces",
     "diagnose": "node packages/core/src/cli.ts",
     "start": "npm run build && node packages/server/src/server.ts"
   },

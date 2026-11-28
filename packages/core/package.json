@@ -10,8 +10,8 @@
       "default": "./dist/index.js"
     },
     "./node": {
-      "types": "./dist/node.d.ts",
-      "default": "./dist/node.js"
+      "types": "./dist/adapters/node.d.ts",
+      "default": "./dist/adapters/node.js"
     }
   },
   "files": [

@@ -4,7 +4,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "start": "node src/server.ts"
+    "start": "node src/server.ts",
+    "test": "tsc -p tsconfig.json && node --test \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@katzcam/core": "0.1.0"

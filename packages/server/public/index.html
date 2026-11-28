@@ -9,8 +9,9 @@
 <body>
 <form id="login" class="login box" hidden>
   <h1>KatzCam</h1>
-  <p class="muted">Digite a senha de acesso do seu servidor.</p>
-  <input id="login-password" type="password" autocomplete="current-password" aria-label="Senha de acesso">
+  <p class="muted">Entre com o seu acesso deste servidor.</p>
+  <input id="login-user" autocomplete="username" autocapitalize="none" placeholder="usuário (admin)" aria-label="Usuário">
+  <input id="login-password" type="password" autocomplete="current-password" aria-label="Senha de acesso" placeholder="senha">
   <button class="primary">Entrar</button>
   <p id="login-error" class="error"></p>
 </form>
@@ -20,9 +21,12 @@
     <div class="brand">KatzCam <span>servidor</span></div>
     <h4>Casa</h4>
     <button data-page="cameras" class="nav">Câmeras</button>
-    <h4>Configurar</h4>
-    <button data-page="connect" class="nav">Conectar câmera</button>
+    <h4 data-admin>Configurar</h4>
+    <button data-page="connect" class="nav" data-admin>Conectar câmera</button>
+    <button data-page="people" class="nav" data-admin>Pessoas e grupos</button>
+    <h4>Ajuda</h4>
     <button data-page="security" class="nav">Segurança</button>
+    <div class="me"><strong id="me-name"></strong><button id="change-password" class="ghost">Trocar senha</button><button id="logout" class="ghost">Sair</button></div>
   </nav>
 
   <main>
@@ -32,7 +36,7 @@
     </section>
 
     <section data-view="live" hidden>
-      <header class="row"><button id="back" class="ghost">‹ Câmeras</button><h2 id="live-name"></h2><button id="remove" class="ghost danger">Remover</button></header>
+      <header class="row"><button id="back" class="ghost">‹ Câmeras</button><h2 id="live-name"></h2><button id="remove" class="ghost danger" data-admin>Remover</button></header>
       <div class="live">
         <div class="box">
           <canvas id="view" width="640" height="360"></canvas>
@@ -54,6 +58,38 @@
           </div>
           <h3>Áudio</h3>
           <label>Taxa da fala <select id="rate"><option>8000</option><option>16000</option></select></label>
+        </div>
+      </div>
+    </section>
+
+    <section data-view="people" hidden>
+      <header><h2>Pessoas e grupos</h2><p class="muted">Um grupo diz quais câmeras os moradores veem e o que podem fazer nelas.</p></header>
+      <p id="people-error" class="error"></p>
+      <div class="columns">
+        <div class="box box-body">
+          <h3>Grupos</h3>
+          <div id="groups" class="stack"></div>
+          <form id="group-form" class="stack">
+            <input name="name" placeholder="Nome do grupo (ex.: Moradores)" required>
+            <fieldset id="group-cameras"><legend>Câmeras</legend></fieldset>
+            <fieldset><legend>Podem</legend>
+              <label class="check"><input type="checkbox" name="listen" checked> ouvir</label>
+              <label class="check"><input type="checkbox" name="move"> mover</label>
+              <label class="check"><input type="checkbox" name="talk"> falar</label>
+            </fieldset>
+            <div class="row"><button class="primary" id="group-save">Criar grupo</button><button type="button" id="group-cancel" class="ghost" hidden>Cancelar</button></div>
+          </form>
+        </div>
+        <div class="box box-body">
+          <h3>Pessoas</h3>
+          <div id="users" class="stack"></div>
+          <form id="user-form" class="stack">
+            <input name="username" placeholder="Usuário (ex.: maria)" autocapitalize="none" required>
+            <input name="password" type="password" placeholder="Senha (8 ou mais)" autocomplete="new-password">
+            <label class="check"><input type="checkbox" name="admin"> é administrador</label>
+            <fieldset id="user-groups"><legend>Grupos</legend></fieldset>
+            <div class="row"><button class="primary" id="user-save">Adicionar pessoa</button><button type="button" id="user-cancel" class="ghost" hidden>Cancelar</button></div>
+          </form>
         </div>
       </div>
     </section>
@@ -95,5 +131,6 @@
   </main>
 </div>
 <script src="/app.js" type="module"></script>
+<script src="/people.js" type="module"></script>
 </body>
 </html>

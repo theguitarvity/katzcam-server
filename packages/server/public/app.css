@@ -57,3 +57,13 @@ ol.steps p { margin: 0; color: var(--muted); }
   main { padding: 18px 16px 40px; }
   .live { grid-template-columns: 1fr; }
 }
+.me { margin-top: auto; display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); }
+.me button { justify-self: start; min-height: 30px; padding: 0 6px; border: 0; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.stack { display: grid; gap: 10px; }
+.item { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.item div { flex: 1; display: grid; min-width: 0; }
+.item span { font-size: .84rem; }
+fieldset { border: 1px solid var(--border); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+legend { color: var(--muted); font-size: .84rem; padding: 0 6px; }
+@media (max-width: 900px) { .me { margin: 0 0 0 auto; display: flex; padding: 4px 8px; } .me strong { display: none; } .me button { white-space: nowrap; } .columns { grid-template-columns: 1fr; } }

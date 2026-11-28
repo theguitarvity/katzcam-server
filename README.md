@@ -3,9 +3,20 @@
 Use your own IP camera on your own network, without the maker's cloud or app:
 video, sound, talk-back and pan/tilt, straight from the camera.
 
-**Status: early.** There is a protocol library, a camera diagnosis and a first web
-interface (connect a camera, watch, listen, talk, move). The Frigate integration
-is not here yet.
+**Status: early.** There is a protocol library, a camera diagnosis and a web
+interface with accounts for the people at home. The Frigate integration is not
+here yet.
+
+## Supported cameras
+
+| Brand / app | Status |
+|---|---|
+| **Yoosee** | **tested**, on one model (two stacked lenses) |
+| **iCSee** | in development |
+| Other brands | in development |
+
+"Tested" means one real camera. Run the diagnosis on yours and share the result
+(see [CONTRIBUTING](CONTRIBUTING.md)).
 
 ## Run the web interface
 
@@ -15,10 +26,24 @@ Needs Node 22.18 or newer and `openssl`.
     npm start                              # this machine: http://127.0.0.1:8080
     KATZCAM_HOST=<lan ip> npm start        # your network, https (self-signed)
 
-The access password is generated in `data/access.json` (or set
-`KATZCAM_PASSWORD`). Camera passwords are stored in `data/`, unencrypted, readable
-only by your user: protect that machine, and never expose the server to the
-internet. Docker packaging is not done yet.
+On the first start an `admin` account is created; its password is in
+`data/access.json` (or set `KATZCAM_PASSWORD`). Camera passwords are stored in
+`data/`, unencrypted, readable only by the server's user: protect that machine,
+and never expose the server to the internet.
+
+## People at home
+
+The administrator opens "Pessoas e grupos" and:
+
+1. creates a **group** (for example "Moradores"), picks its cameras and whether
+   members may listen, move or talk;
+2. adds each **person** with a user name and password, and picks their groups.
+
+Members see only the cameras of their groups, never a camera's address or
+password, and the server refuses what their groups do not grant. A person with no
+group sees nothing. This controls access through the server only: a camera that
+accepts movement without a password can still be reached directly by other
+devices on its network.
 
 ## Deploy it yourself
 
@@ -42,7 +67,7 @@ over UDP straight to the server.
     docker run -d --name katzcam --restart unless-stopped --network host \
       -e KATZCAM_HOST=<this machine's LAN ip> -v katzcam-data:/data katzcam-server
 
-**3. Get the access password**
+**3. Get the administrator's password** (user `admin`)
 
     docker exec katzcam cat /data/access.json
 
@@ -87,9 +112,13 @@ Run this only against cameras you own or are allowed to manage.
 
 ## Layout
 
-- `packages/core` — protocol code, no runtime dependencies; sockets and MD5 are
-  injected (`@katzcam/core/node` provides them for Node).
-- `packages/server` — the self-hosted web interface.
+- `packages/core` — protocol library: `domain` (pure rules), `protocols` (RTSP,
+  ONVIF, talk), `application` (diagnosis, movement, talk pacing), `adapters`
+  (sockets for Node). No runtime dependencies.
+- `packages/server` — the web interface: `domain`, `application`,
+  `infrastructure`, `presentation`, wired in `src/server.ts`.
+
+Rules for changing the code are in [AGENTS.md](AGENTS.md).
 
 ## License
 

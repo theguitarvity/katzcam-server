@@ -1,11 +1,11 @@
 const $ = id => document.getElementById(id);
-const el = (tag, props = {}, ...children) => {
+export const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 };
 
-async function api(path, options) {
+export async function api(path, options) {
   const reply = await fetch(path, options);
   if (reply.status === 401 && path !== '/api/login') showLogin();
   return reply;
@@ -17,6 +17,7 @@ function show(view) {
   for (const section of document.querySelectorAll('[data-view]')) section.hidden = section.dataset.view !== view;
   for (const nav of document.querySelectorAll('.nav')) nav.classList.toggle('on', nav.dataset.page === (view === 'live' ? 'cameras' : view));
   if (view === 'cameras') loadCameras();
+  dispatchEvent(new CustomEvent('katzcam:view', { detail: view }));
 }
 for (const nav of document.querySelectorAll('.nav')) nav.onclick = () => show(nav.dataset.page);
 
@@ -27,12 +28,35 @@ function showLogin() {
 }
 $('login').onsubmit = async event => {
   event.preventDefault();
-  const reply = await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('login-password').value }) });
+  const reply = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('login-user').value, password: $('login-password').value }) });
   if (!reply.ok) return ($('login-error').textContent = (await reply.json()).error);
   $('login-password').value = $('login-error').textContent = '';
+  await start();
+};
+
+/* ---------- who is signed in ---------- */
+let me = null;
+async function start() {
+  const reply = await api('/api/me');
+  if (!reply.ok) return;
+  me = await reply.json();
+  $('me-name').textContent = me.username;
+  // The server enforces this; here it only keeps the screen honest.
+  for (const node of document.querySelectorAll('[data-admin]')) node.hidden = me.role !== 'admin';
   $('login').hidden = true;
   $('app').hidden = false;
   show('cameras');
+}
+$('logout').onclick = async () => {
+  await api('/api/logout', { method: 'POST' });
+  showLogin();
+};
+$('change-password').onclick = async () => {
+  const current = prompt('Senha atual');
+  const next = current && prompt('Nova senha (8 caracteres ou mais)');
+  if (!next) return;
+  const reply = await api('/api/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+  alert(reply.ok ? 'Senha trocada.' : (await reply.json()).error);
 };
 
 /* ---------- cameras ---------- */
@@ -40,11 +64,11 @@ async function loadCameras() {
   const reply = await api('/api/cameras');
   if (!reply.ok) return;
   const cameras = await reply.json();
-  $('login').hidden = true;
-  $('app').hidden = false;
   $('camera-list').replaceChildren(
-    ...cameras.map(camera => el('button', { className: 'card', onclick: () => openLive(camera) }, el('strong', { textContent: camera.name }), el('span', { className: 'muted', textContent: camera.host }))),
-    el('button', { className: 'card', onclick: () => show('connect') }, el('strong', { textContent: '+ Conectar câmera' }), el('span', { className: 'muted', textContent: cameras.length ? 'adicionar outra' : 'comece por aqui' })),
+    ...cameras.map(camera => el('button', { className: 'card', onclick: () => openLive(camera) }, el('strong', { textContent: camera.name }), el('span', { className: 'muted', textContent: camera.host ?? 'compartilhada com você' }))),
+    ...(me?.role === 'admin'
+      ? [el('button', { className: 'card', onclick: () => show('connect') }, el('strong', { textContent: '+ Conectar câmera' }), el('span', { className: 'muted', textContent: cameras.length ? 'adicionar outra' : 'comece por aqui' }))]
+      : cameras.length ? [] : [el('p', { className: 'muted', textContent: 'Nenhuma câmera foi compartilhada com você ainda.' })]),
   );
 }
 
@@ -115,8 +139,8 @@ async function openLive(camera) {
   $('live-name').textContent = camera.name;
   stackedPicture = false;
   lockMovement(camera);
-  $('sound').hidden = !camera.capabilities.sound;
-  $('talk').hidden = !camera.capabilities.talk || !navigator.mediaDevices;
+  $('sound').hidden = !camera.capabilities.sound || !camera.permissions.listen;
+  $('talk').hidden = !camera.capabilities.talk || !camera.permissions.talk || !navigator.mediaDevices;
   $('lenses').hidden = true;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!window.VideoDecoder) return ($('status').textContent = 'Este navegador não decodifica o vídeo. Abra por https ou use outro.');
@@ -148,7 +172,9 @@ async function openLive(camera) {
 let stackedPicture = false;
 function lockMovement(camera = live?.camera) {
   if (!camera) return;
-  const reason = !camera.capabilities.ptz
+  const reason = !camera.permissions.move
+    ? 'Você pode ver esta câmera, mas não movê-la.'
+    : !camera.capabilities.ptz
     ? 'Esta câmera não se move: o diagnóstico não encontrou controle PTZ nela.'
     : stackedPicture && lens === 'top'
       ? 'A lente de cima é fixa. Nesta câmera só a de baixo tem motor.'
@@ -337,4 +363,4 @@ addEventListener('blur', () => {
   letGo();
 });
 
-show('cameras');
+start();

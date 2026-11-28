@@ -80,3 +80,28 @@ test('refuses public addresses, foreign hosts and foreign origins', async () => 
   );
   assert.equal(rebound, 403);
 });
+
+test('a household member gets only what their group allows', async () => {
+  const admin = { cookie: (await login(password())).cookie };
+  const call = (route: string, method: string, headers: Record<string, string>, body?: unknown) =>
+    fetch(`${base}${route}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const camera = ((await (await call('/api/cameras', 'POST', admin, { name: 'Sala', host: '192.168.0.11', password: 'camera-secret', capabilities })).json()) as { id: string }).id;
+  const group = (await (await call('/api/groups', 'POST', admin, { name: 'Moradores', cameraIds: [camera], permissions: { listen: true } })).json()) as { id: string };
+  const created = await call('/api/users', 'POST', admin, { username: 'maria', password: 'senha-da-maria', groupIds: [group.id] });
+  assert.equal(created.status, 201);
+  assert.ok(!(await created.text()).includes('scrypt'));
+
+  const signedIn = await fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ username: 'maria', password: 'senha-da-maria' }) });
+  const maria = { cookie: signedIn.headers.get('set-cookie')!.split(';')[0] };
+  const list = await (await call('/api/cameras', 'GET', maria)).text();
+  assert.ok(list.includes('Sala') && !list.includes('192.168.0.11') && !list.includes('camera-secret'));
+  assert.equal((await call(`/api/cameras/${camera}/ptz?direction=up`, 'POST', maria)).status, 403);
+  assert.equal((await call(`/api/cameras/${camera}/talk?rate=8000`, 'POST', maria, {})).status, 403);
+  assert.equal((await call(`/api/cameras/${camera}`, 'DELETE', maria)).status, 403);
+  for (const route of ['/api/users', '/api/groups']) assert.equal((await call(route, 'GET', maria)).status, 403);
+  assert.equal((await call('/api/diagnose', 'POST', maria, { host: '192.168.0.11', password: 'x' })).status, 403);
+
+  await call(`/api/groups/${group.id}`, 'DELETE', admin);
+  assert.equal(await (await call('/api/cameras', 'GET', maria)).text(), '[]');
+  assert.equal((await call(`/api/cameras/${camera}/video`, 'GET', maria)).status, 404);
+});
