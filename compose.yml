@@ -1,0 +1,17 @@
+# Host network: the camera sends video over UDP straight to the server.
+services:
+  katzcam:
+    build: .
+    image: katzcam-server
+    container_name: katzcam
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      # the server's address on your network; https is used for it
+      KATZCAM_HOST: ${KATZCAM_HOST:?set KATZCAM_HOST to this machine's LAN address}
+      KATZCAM_PORT: ${KATZCAM_PORT:-8080}
+      KATZCAM_PASSWORD: ${KATZCAM_PASSWORD:-}
+    volumes:
+      - katzcam-data:/data
+volumes:
+  katzcam-data:

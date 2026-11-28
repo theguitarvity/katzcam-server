@@ -20,6 +20,14 @@ The access password is generated in `data/access.json` (or set
 only by your user: protect that machine, and never expose the server to the
 internet. Docker packaging is not done yet.
 
+## Docker
+
+    KATZCAM_HOST=<lan ip> docker compose up -d --build
+    docker compose exec katzcam cat /data/access.json    # the access password
+
+Linux only (host networking). The workflow in `.github/workflows/server.yml`
+tests and deploys to a self-hosted runner labelled `katzcam`.
+
 ## Check your camera
 
 Needs Node 22.18 or newer, and the camera's **local access password** (not your
