@@ -1,22 +1,18 @@
 name: server
 
-# Runs on a self-hosted machine, so never on pull requests: a fork's code must not
-# execute there.
+# Hosted runners only. This project is self-hosted by its users: there is no
+# deployment from this repository.
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
 
-concurrency:
-  group: server-deploy
-  cancel-in-progress: false
-
 jobs:
   test:
-    runs-on: [self-hosted, katzcam]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,23 +21,18 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  deploy:
+  image:
     needs: test
-    runs-on: [self-hosted, katzcam]
-    # Set the repository variable KATZCAM_HOST to the runner's LAN address.
-    if: vars.KATZCAM_HOST != ''
-    env:
-      KATZCAM_HOST: ${{ vars.KATZCAM_HOST }}
-      KATZCAM_PORT: ${{ vars.KATZCAM_PORT || '8080' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build and start
-        run: docker compose up -d --build
-      - name: Wait until it answers
+      - name: Build the image and check that it answers
         run: |
+          docker build -t katzcam-server .
+          docker run -d --name katzcam --network host -e KATZCAM_HOST=127.0.0.1 katzcam-server
           for i in $(seq 1 30); do
-            curl -skf -o /dev/null "https://$KATZCAM_HOST:$KATZCAM_PORT/" && exit 0
+            curl -sf -o /dev/null http://127.0.0.1:8080/ && exit 0
             sleep 2
           done
-          docker compose logs --tail 40
+          docker logs katzcam
           exit 1

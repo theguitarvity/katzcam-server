@@ -20,13 +20,39 @@ The access password is generated in `data/access.json` (or set
 only by your user: protect that machine, and never expose the server to the
 internet. Docker packaging is not done yet.
 
-## Docker
+## Deploy it yourself
 
-    KATZCAM_HOST=<lan ip> docker compose up -d --build
-    docker compose exec katzcam cat /data/access.json    # the access password
+You need a Linux machine on the same network as the cameras (a small PC or a
+Raspberry Pi class board with a 64-bit system should do; only x86 and Apple
+Silicon were tried). Docker's host network is required: the camera sends video
+over UDP straight to the server.
 
-Linux only (host networking). The workflow in `.github/workflows/server.yml`
-tests and deploys to a self-hosted runner labelled `katzcam`.
+**1. Get the code**
+
+    git clone https://github.com/theguitarvity/katzcam-server.git
+    cd katzcam-server
+
+**2a. With Docker Compose**
+
+    KATZCAM_HOST=<this machine's LAN ip> docker compose up -d --build
+
+**2b. Without Compose**
+
+    docker build -t katzcam-server .
+    docker run -d --name katzcam --restart unless-stopped --network host \
+      -e KATZCAM_HOST=<this machine's LAN ip> -v katzcam-data:/data katzcam-server
+
+**3. Get the access password**
+
+    docker exec katzcam cat /data/access.json
+
+**4. Open** `https://<lan ip>:8080`, accept the self-signed certificate, and use
+"Conectar câmera".
+
+**Update:** `git pull`, then repeat step 2 (`docker rm -f katzcam` first without
+Compose). Your cameras stay in the `katzcam-data` volume.
+
+**Do not** publish port 8080 to the internet. From outside, use a VPN.
 
 ## Check your camera
 
