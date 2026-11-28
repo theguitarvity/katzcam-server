@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CAMERA_PASSWORD=... node cli.ts <camera-ip> [--move] [--json]
-import { diagnose } from './diagnose.ts';
-import { nodePlatform } from './node.ts';
+import { diagnose } from './application/diagnose.ts';
+import { nodePlatform } from './adapters/node.ts';
 
 const args = process.argv.slice(2);
 const host = args.find(argument => !argument.startsWith('--'));

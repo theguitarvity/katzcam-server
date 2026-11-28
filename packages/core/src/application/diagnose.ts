@@ -1,19 +1,11 @@
 // Checks what a camera on your own network offers. The report carries no password,
 // address or media, so it can be shared to grow the compatibility list.
-import { openIntercom } from './intercom.ts';
-import { profiles } from './onvif.ts';
-import { sleep, type Platform } from './platform.ts';
-import { onvifMove } from './ptz.ts';
-import { RtspError, RtspSession } from './rtsp.ts';
-
-export type Check = {
-  id: string;
-  title: string;
-  result: 'ok' | 'fail' | 'warn' | 'skipped';
-  detail: string;
-  /** Values a client needs to configure itself; never secrets. */
-  data?: Record<string, string | number>;
-};
+import { AUDIO_STREAM, MAIN_STREAM, ONVIF_PORTS, RTSP_PORT, SUB_STREAM, TELNET_PORT } from '../constants.ts';
+import type { Check } from '../domain/capabilities.ts';
+import { openIntercom } from '../protocols/intercom.ts';
+import { onvifMove, profiles } from '../protocols/onvif.ts';
+import { RtspError, RtspSession } from '../protocols/rtsp.ts';
+import { sleep, type Platform } from './ports.ts';
 
 export type DiagnoseOptions = {
   host: string;
@@ -40,7 +32,7 @@ async function isOpen(platform: Platform, host: string, port: number): Promise<b
 }
 
 export async function diagnose(platform: Platform, options: DiagnoseOptions): Promise<Check[]> {
-  const { host, password, user, rtspPort = 554, onvifPorts = [5000, 80, 8000, 8899], seconds = 10 } = options;
+  const { host, password, user, rtspPort = RTSP_PORT, onvifPorts = ONVIF_PORTS, seconds = 10 } = options;
   const checks: Check[] = [];
   const add = (id: string, title: string, result: Check['result'], detail: string, data?: Check['data']) => {
     const check: Check = data ? { id, title, result, detail, data } : { id, title, result, detail };
@@ -54,7 +46,7 @@ export async function diagnose(platform: Platform, options: DiagnoseOptions): Pr
   }
   add('rtsp-port', 'RTSP port', 'ok', `port ${rtspPort} open`);
 
-  for (const [path, media] of [['/onvif1', 'video'], ['/onvif2', 'video'], ['/onvif1', 'audio']] as const) {
+  for (const [path, media] of [[MAIN_STREAM, 'video'], [SUB_STREAM, 'video'], [AUDIO_STREAM, 'audio']] as const) {
     const id = `${media}-${path.slice(1)}`;
     const title = media === 'video' ? `Video ${path}` : `Sound ${path}`;
     // Several cameras stall when a session is opened right after another closes.
@@ -141,30 +133,9 @@ export async function diagnose(platform: Platform, options: DiagnoseOptions): Pr
     add('talk', 'Talk channel', 'fail', message(error));
   }
 
-  if (await isOpen(platform, host, 23)) {
+  if (await isOpen(platform, host, TELNET_PORT)) {
     add('telnet', 'Telnet', 'warn', 'port 23 is open: keep this camera on an isolated network with no access from the internet');
   } else add('telnet', 'Telnet', 'ok', 'port 23 closed');
 
   return checks;
-}
-
-export type Capabilities = {
-  /** The smaller stream survives packet loss far better, when there is one. */
-  videoPath: '/onvif1' | '/onvif2';
-  sound: boolean;
-  ptz: { port: number; profile: string } | null;
-  talk: boolean;
-};
-
-/** What a client should offer for a camera, from its diagnosis. */
-export function capabilitiesFrom(checks: Check[]): Capabilities {
-  const find = (id: string) => checks.find(c => c.id === id);
-  const works = (id: string) => !!find(id) && find(id)!.result !== 'fail';
-  const onvif = find('onvif');
-  return {
-    videoPath: find('video-onvif2')?.result === 'ok' ? '/onvif2' : '/onvif1',
-    sound: works('audio-onvif1'),
-    ptz: onvif?.data ? { port: Number(onvif.data.port), profile: String(onvif.data.profile) } : null,
-    talk: works('talk'),
-  };
 }

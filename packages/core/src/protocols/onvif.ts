@@ -1,7 +1,9 @@
 // Just enough ONVIF over plain TCP. Cheap cameras often serve ONE connection at a
 // time, so a connection is opened per request and never held idle.
-import { ascii, latin1 } from './bytes.ts';
-import type { Platform } from './platform.ts';
+import { ascii, latin1 } from '../domain/bytes.ts';
+import type { Vector } from '../domain/motion.ts';
+import { ONVIF_PROFILE_TIMEOUT_MS, ONVIF_TIMEOUT_MS } from '../constants.ts';
+import type { Platform } from '../application/ports.ts';
 
 export type OnvifTarget = { host: string; port: number };
 
@@ -15,7 +17,7 @@ export async function soap(
   target: OnvifTarget,
   service: string,
   body: string,
-  timeoutMs = 6000,
+  timeoutMs = ONVIF_TIMEOUT_MS,
 ): Promise<{ status: number; text: string }> {
   const xml = `<?xml version="1.0" encoding="utf-8"?><s:Envelope ${NAMESPACES}><s:Body>${body}</s:Body></s:Envelope>`;
   const connection = await platform.connect(target.host, target.port, timeoutMs);
@@ -48,7 +50,20 @@ export async function soap(
 
 /** Media profile tokens, needed to address PTZ. */
 export async function profiles(platform: Platform, target: OnvifTarget): Promise<string[]> {
-  const { status, text } = await soap(platform, target, 'media_service', '<trt:GetProfiles/>', 20000);
+  const { status, text } = await soap(platform, target, 'media_service', '<trt:GetProfiles/>', ONVIF_PROFILE_TIMEOUT_MS);
   if (status !== 200) throw new Error(`GetProfiles: HTTP ${status}`);
   return [...text.matchAll(/Profiles[^>]*token="([^"]*)"/g)].map(match => match[1]);
+}
+
+/** A single move; no password was needed on the tested camera. */
+export function onvifMove(platform: Platform, target: OnvifTarget, profile: string) {
+  return async ([x, y]: Vector): Promise<void> => {
+    const { status } = await soap(
+      platform,
+      target,
+      'ptz_service',
+      `<tptz:ContinuousMove><tptz:ProfileToken>${profile}</tptz:ProfileToken><tptz:Velocity><tt:PanTilt x="${x}" y="${y}"/></tptz:Velocity></tptz:ContinuousMove>`,
+    );
+    if (status !== 200) throw new Error(`ContinuousMove: HTTP ${status}`);
+  };
 }

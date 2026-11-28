@@ -1,7 +1,8 @@
 // One RTSP session carrying one track over RTP/UDP.
-import { ascii, concat, latin1 } from './bytes.ts';
-import { sleep, type Platform, type TcpConnection, type UdpPair } from './platform.ts';
-import { HevcDepacketizer, Reorder, payloadOf, type VideoFrame } from './rtp.ts';
+import { ascii, concat, latin1 } from '../domain/bytes.ts';
+import { HevcDepacketizer, Reorder, payloadOf, type VideoFrame } from '../domain/rtp.ts';
+import { DEFAULT_USER, RTSP_KEEPALIVE_MS, RTSP_PORT, RTSP_TIMEOUT_MS, TEARDOWN_WAIT_MS, VIDEO_REORDER_MS } from '../constants.ts';
+import { sleep, type Platform, type TcpConnection, type UdpPair } from '../application/ports.ts';
 
 export type Reply = { status: number; headers: Record<string, string>; body: string };
 
@@ -49,10 +50,10 @@ export class RtspSession {
   constructor(platform: Platform, options: RtspOptions) {
     this.platform = platform;
     this.options = options;
-    this.url = `rtsp://${options.host}:${options.port ?? 554}${options.path}`;
+    this.url = `rtsp://${options.host}:${options.port ?? RTSP_PORT}${options.path}`;
     const video = new HevcDepacketizer(frame => options.onVideo?.(frame));
     this.reorder = new Reorder(
-      options.reorderMs ?? 200,
+      options.reorderMs ?? VIDEO_REORDER_MS,
       packet => {
         if ((options.media ?? 'video') === 'video') video.push(packet);
         else {
@@ -70,14 +71,14 @@ export class RtspSession {
 
   async start(): Promise<void> {
     const media = this.options.media ?? 'video';
-    const timeoutMs = this.options.timeoutMs ?? 20000;
+    const timeoutMs = this.options.timeoutMs ?? RTSP_TIMEOUT_MS;
     this.udp = await this.platform.openUdpPair();
     this.udp.onRtp((data, from) => {
       if (from !== this.options.host) return;
       this.packets++;
       this.reorder.push(data);
     });
-    this.tcp = await this.platform.connect(this.options.host, this.options.port ?? 554, timeoutMs);
+    this.tcp = await this.platform.connect(this.options.host, this.options.port ?? RTSP_PORT, timeoutMs);
     this.tcp.onData(data => this.receive(data));
     this.tcp.onClose(error => this.waiting?.fail(error ?? new Error('camera closed the connection')));
 
@@ -97,7 +98,7 @@ export class RtspSession {
     // Some cameras refuse PLAY on a URL with a trailing slash.
     await this.request('PLAY', this.url, { Range: 'npt=0.000-' });
     this.options.log?.(`${media}: playing ${this.options.path}`);
-    this.keepalive = setInterval(() => this.request('OPTIONS', this.url).catch(() => undefined), 25000);
+    this.keepalive = setInterval(() => this.request('OPTIONS', this.url).catch(() => undefined), RTSP_KEEPALIVE_MS);
   }
 
   /** Always TEARDOWN, so the camera stops sending. Safe to call twice. */
@@ -107,7 +108,7 @@ export class RtspSession {
     if (this.keepalive) clearInterval(this.keepalive);
     if (this.session && this.tcp) {
       // Some cameras close the connection instead of answering; do not wait long.
-      await Promise.race([this.request('TEARDOWN', this.url).catch(() => undefined), sleep(800)]);
+      await Promise.race([this.request('TEARDOWN', this.url).catch(() => undefined), sleep(TEARDOWN_WAIT_MS)]);
     }
     this.reorder.close();
     this.tcp?.close();
@@ -142,7 +143,7 @@ export class RtspSession {
     if (this.session) headers.Session = this.session;
     if (this.auth) {
       const { realm, nonce } = this.auth;
-      const user = this.options.user ?? 'admin';
+      const user = this.options.user ?? DEFAULT_USER;
       const md5 = this.platform.md5;
       const response = md5(`${md5(`${user}:${realm}:${this.options.password}`)}:${nonce}:${md5(`${method}:${uri}`)}`);
       headers.Authorization = `Digest username="${user}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${response}"`;
@@ -155,7 +156,7 @@ export class RtspSession {
       const timer = setTimeout(() => {
         finish();
         reject(new Error(`${method}: no answer`));
-      }, this.options.timeoutMs ?? 20000);
+      }, this.options.timeoutMs ?? RTSP_TIMEOUT_MS);
       this.waiting = {
         cseq,
         done: reply => {

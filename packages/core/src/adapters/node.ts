@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import dgram from 'node:dgram';
 import net from 'node:net';
 
-import type { Platform, TcpConnection, UdpPair } from './platform.ts';
+import type { Platform, TcpConnection, UdpPair } from '../application/ports.ts';
 
 function connect(host: string, port: number, timeoutMs: number): Promise<TcpConnection> {
   return new Promise((resolve, reject) => {
