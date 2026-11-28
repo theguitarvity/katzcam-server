@@ -1,0 +1,8 @@
+KatzCam Server
+Copyright KatzCam contributors
+
+The talk-back wire format in packages/core/src/intercom.ts follows the
+description published by github.com/realldz/yoosee-intercom (MIT License).
+
+KatzCam is an independent project, not affiliated with or endorsed by Yoosee,
+Gwell or any camera maker. Product names are used only to describe compatibility.

@@ -1,0 +1,48 @@
+# KatzCam Server
+
+Use your own IP camera on your own network, without the maker's cloud or app:
+video, sound, talk-back and pan/tilt, straight from the camera.
+
+**Status: early.** Today this repository has the protocol library and a camera
+diagnosis. The self-hosted web interface and the Frigate integration are not here
+yet.
+
+## Check your camera
+
+Needs Node 22.18 or newer, and the camera's **local access password** (not your
+account password in the maker's app).
+
+    npm install
+    CAMERA_PASSWORD='...' npm run diagnose -- <camera-ip>
+
+Add `--move` to move the lens one step right and back, `--json` for a report. The
+report holds no password, address or media, so you can share it to help the
+compatibility list.
+
+## Compatibility
+
+Measured on **one** camera of the Yoosee family (two stacked lenses). Please do
+not assume yours works until the diagnosis says so.
+
+| Feature | How | Seen on that camera |
+|---|---|---|
+| Video | RTSP, RTP over UDP, H.265 | yes |
+| Sound | PCMA 16 kHz | arrives |
+| Pan/tilt | ONVIF ContinuousMove | yes, fixed steps |
+| Talk-back | vendor RTSP command | accepted; not yet heard |
+| Alarms | none found | no |
+
+## Security
+
+On the measured camera, pan/tilt and talk-back need **no password**, and telnet is
+open. Keep such cameras on an isolated network, never reachable from the internet.
+Run this only against cameras you own or are allowed to manage.
+
+## Layout
+
+- `packages/core` — protocol code, no runtime dependencies; sockets and MD5 are
+  injected (`@katzcam/core/node` provides them for Node).
+
+## License
+
+Apache-2.0. See `NOTICE`.

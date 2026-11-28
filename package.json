@@ -1,0 +1,13 @@
+{
+  "name": "katzcam-server",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "npm run build -w @katzcam/core",
+    "test": "npm test -w @katzcam/core",
+    "diagnose": "node packages/core/src/cli.ts"
+  },
+  "license": "Apache-2.0"
+}
