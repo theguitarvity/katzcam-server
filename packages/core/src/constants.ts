@@ -23,6 +23,12 @@ export const AUDIO_REORDER_MS = 150;
 export const ONVIF_TIMEOUT_MS = 6000;
 export const ONVIF_PROFILE_TIMEOUT_MS = 20000;
 
+/** Network search: how long one address may take to connect, then to answer. */
+export const DISCOVERY_CONNECT_MS = 1500;
+export const DISCOVERY_REPLY_MS = 3000;
+/** Addresses tried at once. */
+export const DISCOVERY_PARALLEL = 32;
+
 /** Bytes of 16-bit PCM in one talk packet. */
 export const INTERCOM_FRAME = 320;
 export const INTERCOM_TIMEOUT_MS = 15000;

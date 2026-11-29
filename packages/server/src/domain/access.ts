@@ -3,7 +3,8 @@ import { MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from '../constants.ts';
 import { DomainError } from './errors.ts';
 
 export type Role = 'admin' | 'member';
-export type User = { id: string; username: string; passwordHash: string; role: Role; groupIds: string[] };
+/** `mustChangePassword`: signed in with a temporary one, and may do nothing else yet. */
+export type User = { id: string; username: string; passwordHash: string; role: Role; groupIds: string[]; mustChangePassword?: boolean };
 /** What members of a group may do with its cameras. Seeing the video is implied. */
 export type Permissions = { move: boolean; listen: boolean; talk: boolean };
 export type Group = { id: string; name: string; cameraIds: string[]; permissions: Permissions };

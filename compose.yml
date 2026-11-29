@@ -11,6 +11,9 @@ services:
       KATZCAM_HOST: ${KATZCAM_HOST:?set KATZCAM_HOST to this machine's LAN address}
       KATZCAM_PORT: ${KATZCAM_PORT:-8080}
       KATZCAM_PASSWORD: ${KATZCAM_PASSWORD:-}
+      # recordings are deleted past either limit
+      KATZCAM_RECORD_GB: ${KATZCAM_RECORD_GB:-20}
+      KATZCAM_RECORD_DAYS: ${KATZCAM_RECORD_DAYS:-7}
     volumes:
       - katzcam-data:/data
 volumes:

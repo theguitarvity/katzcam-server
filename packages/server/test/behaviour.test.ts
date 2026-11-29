@@ -1,6 +1,6 @@
 // Characterisation of the running server: spawned as in production, driven over HTTP.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import net from 'node:net';
@@ -100,8 +100,67 @@ test('a household member gets only what their group allows', async () => {
   assert.equal((await call(`/api/cameras/${camera}`, 'DELETE', maria)).status, 403);
   for (const route of ['/api/users', '/api/groups']) assert.equal((await call(route, 'GET', maria)).status, 403);
   assert.equal((await call('/api/diagnose', 'POST', maria, { host: '192.168.0.11', password: 'x' })).status, 403);
+  assert.equal((await call('/api/discover', 'POST', maria)).status, 403);
+  assert.equal((await call('/api/discover', 'POST', {})).status, 401);
 
   await call(`/api/groups/${group.id}`, 'DELETE', admin);
   assert.equal(await (await call('/api/cameras', 'GET', maria)).text(), '[]');
   assert.equal((await call(`/api/cameras/${camera}/video`, 'GET', maria)).status, 404);
+});
+
+test('recordings are turned on and seen by an administrator only', async () => {
+  const admin = { cookie: (await login(password())).cookie };
+  const call = (route: string, method: string, headers: Record<string, string>, body?: unknown) =>
+    fetch(`${base}${route}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const camera = ((await (await call('/api/cameras', 'POST', admin, { name: 'Garagem', host: '10.255.255.1', password: 'camera-secret', capabilities })).json()) as { id: string }).id;
+  const group = (await (await call('/api/groups', 'POST', admin, { name: 'Vigias', cameraIds: [camera], permissions: {} })).json()) as { id: string };
+  await call('/api/users', 'POST', admin, { username: 'joana', password: 'senha-da-joana', groupIds: [group.id] });
+  const member = await fetch(`${base}/api/login`, { method: 'POST', body: JSON.stringify({ username: 'joana', password: 'senha-da-joana' }) });
+  const joana = { cookie: member.headers.get('set-cookie')!.split(';')[0] };
+
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', joana, { record: true })).status, 403);
+  assert.equal((await call(`/api/cameras/${camera}/recordings`, 'GET', joana)).status, 403);
+  assert.equal((await call(`/api/cameras/${camera}/recordings/1`, 'GET', joana)).status, 403);
+  assert.equal((await call(`/api/cameras/${camera}/recordings`, 'GET', {})).status, 401);
+
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, { record: 'yes' })).status, 400);
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, { record: true })).status, 204);
+  assert.ok((await (await call('/api/cameras', 'GET', admin)).text()).includes('"record":true'));
+  assert.deepEqual(await (await call(`/api/cameras/${camera}/recordings`, 'GET', admin)).json(), []);
+  assert.equal((await call(`/api/cameras/${camera}/recordings/1`, 'GET', admin)).status, 404);
+  assert.equal((await call(`/api/cameras/${camera}/preview`, 'GET', {})).status, 401);
+  // A member of the camera's group may see its preview; nothing answers at this address.
+  const preview = await call(`/api/cameras/${camera}/preview`, 'GET', joana);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get('x-camera-online'), 'false');
+  assert.equal((await preview.arrayBuffer()).byteLength, 0);
+  assert.equal((await call('/api/cameras/unknown/preview', 'GET', joana)).status, 404);
+  assert.equal((await call(`/api/cameras/${camera}`, 'DELETE', admin)).status, 204);
+});
+
+test('a temporary password only allows choosing a new one', async () => {
+  const reset = fileURLToPath(new URL('../src/reset-password.ts', import.meta.url));
+  const output = execFileSync(process.execPath, [reset, 'visita'], { env: { ...process.env, KATZCAM_DATA: data } }).toString();
+  const temporary = /senha temporária: (\S+)/.exec(output)![1];
+  // The running server keeps users in memory: start another on the same data.
+  const second = await freePort();
+  const other = spawn(process.execPath, [entry], { env: { ...process.env, KATZCAM_DATA: data, KATZCAM_PORT: String(second), KATZCAM_PASSWORD: '', KATZCAM_HOST: '' } });
+  try {
+    await new Promise(resolve => other.stdout!.once('data', resolve));
+    const call = (route: string, method: string, cookie: string, body?: unknown) =>
+      fetch(`http://127.0.0.1:${second}${route}`, { method, headers: { cookie }, body: body ? JSON.stringify(body) : undefined });
+    const signed = await call('/api/login', 'POST', '', { username: 'visita', password: temporary });
+    const cookie = signed.headers.get('set-cookie')!.split(';')[0];
+
+    assert.equal(((await (await call('/api/me', 'GET', cookie)).json()) as { mustChangePassword: boolean }).mustChangePassword, true);
+    for (const [route, method] of [['/api/cameras', 'GET'], ['/api/users', 'GET'], ['/api/discover', 'POST'], ['/api/cameras/x/video', 'GET']]) {
+      assert.equal((await call(route, method, cookie)).status, 403, route);
+    }
+    assert.equal((await call('/api/password', 'POST', cookie, { current: temporary, next: temporary })).status, 400);
+    assert.equal((await call('/api/cameras', 'GET', cookie)).status, 403);
+    assert.equal((await call('/api/password', 'POST', cookie, { current: temporary, next: 'senha-so-minha' })).status, 204);
+    assert.equal((await call('/api/cameras', 'GET', cookie)).status, 200);
+  } finally {
+    other.kill();
+  }
 });

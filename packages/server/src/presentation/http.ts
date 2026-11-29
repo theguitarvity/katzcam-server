@@ -5,7 +5,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DEFAULT_USER, TALK_RATES } from '@katzcam/core';
 
 import type { Auth } from '../application/auth.ts';
+import type { Conversion } from '../application/conversion.ts';
 import type { Home } from '../application/home.ts';
+import type { Previews } from '../application/previews.ts';
+import type { RecordingStore } from '../application/ports.ts';
+import type { Recorder } from '../application/recorder.ts';
 import { MAX_JSON_BYTES, SESSION_COOKIE, SESSION_SECONDS } from '../constants.ts';
 import type { User } from '../domain/access.ts';
 import { isPrivateHost } from '../domain/camera.ts';
@@ -22,6 +26,8 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/logo.svg': ['logo.svg', 'image/svg+xml'],
 };
 const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
+/** Asked for by browsers that cannot decode the cameras' H.265. */
+const wantsH264 = (url: URL) => url.searchParams.get('codec') === 'h264';
 
 export type HttpOptions = {
   /** `host:port` values this server answers to; anything else is refused. */
@@ -30,6 +36,10 @@ export type HttpOptions = {
   auth: Auth;
   home: Home;
   gateway: CameraGateway;
+  recorder: Recorder;
+  recordings: RecordingStore;
+  previews: Previews;
+  conversion: Conversion;
   onOwnPasswordChange?: (user: User) => void;
 };
 
@@ -67,10 +77,50 @@ const cookie = (token: string, maxAge: number, secure: boolean) =>
 export function createHandler(options: HttpOptions) {
   const { auth, home, gateway } = options;
 
+  /** The list of segments, or one segment's bytes. */
+  async function recordingRoute(res: ServerResponse, url: URL, user: User, id: string, start?: string) {
+    const camera = options.home.recordingCamera(user, id);
+    if (!start) return send(res, 200, options.recorder.list(camera.id).map(({ start, end, bytes }) => ({ start, end, bytes })));
+    const bytes = options.recordings.read(camera.id, Number(start));
+    if (!bytes) return send(res, 404);
+    if (!wantsH264(url)) {
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
+      for await (const chunk of bytes) res.write(chunk);
+      return res.end();
+    }
+    const parts: Uint8Array[] = [];
+    for await (const chunk of bytes) parts.push(chunk);
+    const converted = await options.conversion.segment(Buffer.concat(parts));
+    res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
+    for (const record of converted) res.write(record);
+    res.end();
+  }
+
+  /** The keyframe as the body (empty if none), the state in headers. */
+  async function previewRoute(res: ServerResponse, url: URL, user: User, id: string) {
+    const camera = home.cameraFor(user, id, 'view');
+    const { online, preview } = await options.previews.state(camera, url.searchParams.has('again'));
+    res.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'cache-control': 'no-store',
+      'x-camera-online': String(online),
+      ...(preview ? { 'x-taken-at': String(preview.takenAt) } : {}),
+    });
+    // A picture that cannot be converted is just no picture.
+    const data = preview && wantsH264(url) ? await options.conversion.keyframe(preview.data).catch(() => null) : preview?.data;
+    res.end(data ?? undefined);
+  }
+
   async function cameraRoute(req: IncomingMessage, res: ServerResponse, url: URL, user: User, id: string, action?: string) {
+    if (action === 'preview' && req.method === 'GET') return previewRoute(res, url, user, id);
     if (!action && req.method === 'DELETE') {
       home.removeCamera(user, id);
       gateway.forget(id);
+      options.previews.forget(id);
+      return send(res, 204);
+    }
+    if (!action && req.method === 'PATCH') {
+      home.setRecording(user, id, (await readJson(req)).record);
       return send(res, 204);
     }
     if ((action === 'video' || action === 'audio') && req.method === 'GET') {
@@ -79,7 +129,7 @@ export function createHandler(options: HttpOptions) {
       res.flushHeaders();
       const sink = { backlog: () => res.writableLength, write: (chunk: Uint8Array) => void res.write(chunk), end: () => void res.end() };
       req.on('close', () => void gateway.stop(sink));
-      return gateway.relay(camera, action, user.id, sink);
+      return gateway.relay(camera, action, user.id, sink, wantsH264(url));
     }
     if (action === 'ptz' && req.method === 'POST') {
       const camera = home.cameraFor(user, id, 'move');
@@ -111,6 +161,17 @@ export function createHandler(options: HttpOptions) {
     res.end(`${JSON.stringify({ capabilities })}\n`);
   }
 
+  /** One line per address that answers, as they are found, then `done`. */
+  async function discoveryRoute(res: ServerResponse, user: User) {
+    home.requireAdmin(user);
+    const signal = { cancelled: false };
+    res.on('close', () => (signal.cancelled = true));
+    res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+    res.flushHeaders();
+    await gateway.discover(found => res.write(`${JSON.stringify({ found })}\n`), signal);
+    res.end(`${JSON.stringify({ done: true })}\n`);
+  }
+
   async function api(req: IncomingMessage, res: ServerResponse, url: URL, token: string | undefined) {
     const path = url.pathname;
     const route = `${req.method} ${path}`;
@@ -119,28 +180,38 @@ export function createHandler(options: HttpOptions) {
       res.setHeader('set-cookie', cookie(auth.login(username, password), SESSION_SECONDS, options.secureCookies));
       return send(res, 204);
     }
-    const user = auth.userOf(token);
+    // Signing out, saying who you are and changing the password are all that a
+    // temporary password allows; everything below those asks for a ready user.
+    const session = auth.userOf(token);
     if (route === 'POST /api/logout') {
       auth.logout(token);
       res.setHeader('set-cookie', cookie('', 0, options.secureCookies));
       return send(res, 204);
     }
-    if (route === 'GET /api/me') return send(res, 200, { id: user.id, username: user.username, role: user.role });
+    if (route === 'GET /api/me') {
+      const { id, username, role, mustChangePassword } = session;
+      return send(res, 200, { id, username, role, mustChangePassword: !!mustChangePassword });
+    }
     if (route === 'POST /api/password') {
       const { current, next } = await readJson(req);
-      home.changeOwnPassword(user, current, next);
-      options.onOwnPasswordChange?.(user);
+      home.changeOwnPassword(session, current, next);
+      options.onOwnPasswordChange?.(session);
       return send(res, 204);
     }
+    const user = auth.readyUserOf(token);
     if (route === 'GET /api/cameras') return send(res, 200, home.listCameras(user));
     if (route === 'POST /api/cameras') return send(res, 201, home.addCamera(user, await readJson(req)));
+    if (route === 'POST /api/discover') return discoveryRoute(res, user);
     if (route === 'POST /api/diagnose') return diagnosisRoute(req, res, user);
     if (route === 'GET /api/users') return send(res, 200, home.listUsers(user));
     if (route === 'POST /api/users') return send(res, 201, home.addUser(user, await readJson(req)));
     if (route === 'GET /api/groups') return send(res, 200, home.listGroups(user));
     if (route === 'POST /api/groups') return send(res, 201, home.saveGroup(user, await readJson(req)));
 
-    const match = /^\/api\/(cameras|users|groups)\/([\w-]+)(?:\/(video|audio|ptz|talk))?$/.exec(path);
+    const recording = /^\/api\/cameras\/([\w-]+)\/recordings(?:\/(\d{1,15}))?$/.exec(path);
+    if (recording && req.method === 'GET') return recordingRoute(res, url, user, recording[1], recording[2]);
+
+    const match = /^\/api\/(cameras|users|groups)\/([\w-]+)(?:\/(video|audio|ptz|talk|preview))?$/.exec(path);
     if (!match) return send(res, 404);
     const [, kind, id, action] = match;
     if (kind === 'cameras') return cameraRoute(req, res, url, user, id, action);

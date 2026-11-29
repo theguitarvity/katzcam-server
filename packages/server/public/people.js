@@ -1,5 +1,5 @@
 // People and groups, for administrators.
-import { api, el } from './app.js';
+import { api, busy, el, icon, toast } from './app.js';
 
 const $ = id => document.getElementById(id);
 const PERMISSIONS = { listen: 'ouvir', move: 'mover', talk: 'falar' };
@@ -13,13 +13,15 @@ async function call(path, method = 'GET', body) {
   return data;
 }
 
-async function attempt(action) {
+async function attempt(action, done) {
   $('people-error').textContent = '';
   try {
     await action();
     await load();
+    if (done) toast(done);
   } catch (error) {
     $('people-error').textContent = error.message;
+    toast(error.message, true);
   }
 }
 
@@ -43,8 +45,8 @@ const row = (title, detail, onEdit, onRemove) =>
     'div',
     { className: 'item' },
     el('div', {}, el('strong', { textContent: title }), el('span', { className: 'muted', textContent: detail })),
-    el('button', { type: 'button', textContent: 'Editar', onclick: onEdit }),
-    el('button', { type: 'button', className: 'ghost danger', textContent: 'Apagar', onclick: onRemove }),
+    el('button', { type: 'button', onclick: onEdit }, icon('pencil'), 'Editar'),
+    el('button', { type: 'button', className: 'ghost danger', onclick: onRemove }, icon('trash'), 'Apagar'),
   );
 
 function render() {
@@ -58,7 +60,7 @@ function render() {
           .map(([, label]) => `, ${label}`)
           .join('')}`,
         () => editGroup(group),
-        () => confirm(`Apagar o grupo ${group.name}?`) && attempt(() => call(`/api/groups/${group.id}`, 'DELETE')),
+        () => confirm(`Apagar o grupo ${group.name}?`) && attempt(() => call(`/api/groups/${group.id}`, 'DELETE'), 'Grupo apagado.'),
       ),
     ),
   );
@@ -68,7 +70,7 @@ function render() {
         user.username,
         user.role === 'admin' ? 'administrador' : user.groupIds.map(id => nameOf(groups, id)).join(', ') || 'sem grupo: não vê nada',
         () => editUser(user),
-        () => confirm(`Apagar o acesso de ${user.username}?`) && attempt(() => call(`/api/users/${user.id}`, 'DELETE')),
+        () => confirm(`Apagar o acesso de ${user.username}?`) && attempt(() => call(`/api/users/${user.id}`, 'DELETE'), 'Acesso apagado.'),
       ),
     ),
   );
@@ -109,7 +111,7 @@ $('group-form').onsubmit = event => {
   };
   const id = editingGroup?.id;
   editingGroup = null;
-  attempt(() => (id ? call(`/api/groups/${id}`, 'PUT', body) : call('/api/groups', 'POST', body)));
+  busy($('group-save'), () => attempt(() => (id ? call(`/api/groups/${id}`, 'PUT', body) : call('/api/groups', 'POST', body)), 'Grupo salvo.'));
 };
 $('user-form').onsubmit = event => {
   event.preventDefault();
@@ -122,7 +124,7 @@ $('user-form').onsubmit = event => {
   };
   const id = editingUser?.id;
   editingUser = null;
-  attempt(() => (id ? call(`/api/users/${id}`, 'PATCH', body) : call('/api/users', 'POST', body)));
+  busy($('user-save'), () => attempt(() => (id ? call(`/api/users/${id}`, 'PATCH', body) : call('/api/users', 'POST', body)), 'Pessoa salva.'));
 };
 $('group-cancel').onclick = () => editGroup(null);
 $('user-cancel').onclick = () => editUser(null);

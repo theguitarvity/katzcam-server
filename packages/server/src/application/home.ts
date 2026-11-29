@@ -14,7 +14,14 @@ function requireAdmin(actor: User): void {
   if (actor.role !== 'admin') throw new DomainError('forbidden', 'só um administrador pode fazer isso');
 }
 
-export function createHome(repositories: Repositories, auth: Auth, hasher: PasswordHasher, ids: Ids, onAccessChange: () => void = () => {}) {
+export function createHome(
+  repositories: Repositories,
+  auth: Auth,
+  hasher: PasswordHasher,
+  ids: Ids,
+  onAccessChange: () => void = () => {},
+  onRecordingChange: (removedCameraId?: string) => void = () => {},
+) {
   const { cameras, users, groups } = repositories;
   const findUser = (id: string) => {
     const user = users.list().find(u => u.id === id);
@@ -58,7 +65,23 @@ export function createHome(repositories: Repositories, auth: Auth, hasher: Passw
       for (const group of groups.list()) {
         if (group.cameraIds.includes(id)) groups.save({ ...group, cameraIds: group.cameraIds.filter(c => c !== id) });
       }
+      onRecordingChange(id);
       onAccessChange();
+    },
+
+    /** History shows when people come and go: only an administrator turns it on or sees it. */
+    recordingCamera(actor: User, id: string): Camera {
+      requireAdmin(actor);
+      const camera = cameras.list().find(c => c.id === id);
+      if (!camera) throw new DomainError('not-found', 'câmera não encontrada');
+      return camera;
+    },
+
+    setRecording(actor: User, id: string, record: unknown): void {
+      const camera = this.recordingCamera(actor, id);
+      if (typeof record !== 'boolean') throw new DomainError('invalid', 'informe se deve gravar');
+      cameras.save({ ...camera, record });
+      onRecordingChange();
     },
 
     requireAdmin,
@@ -111,7 +134,9 @@ export function createHome(repositories: Repositories, auth: Auth, hasher: Passw
 
     changeOwnPassword(actor: User, current: unknown, next: unknown): void {
       if (!hasher.verify(String(current ?? ''), actor.passwordHash)) throw new DomainError('forbidden', 'senha atual incorreta');
-      users.save({ ...actor, passwordHash: hasher.hash(validPassword(next)) });
+      const password = validPassword(next);
+      if (password === String(current)) throw new DomainError('invalid', 'a nova senha precisa ser diferente da atual');
+      users.save({ ...actor, passwordHash: hasher.hash(password), mustChangePassword: false });
     },
 
     listGroups(actor: User): Group[] {

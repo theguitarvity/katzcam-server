@@ -34,6 +34,13 @@ export function createAuth(repositories: Repositories, hasher: PasswordHasher, i
       return user;
     },
 
+    /** The user behind a session, once they have a password of their own. */
+    readyUserOf(token: string | undefined): User {
+      const user = this.userOf(token);
+      if (user.mustChangePassword) throw new DomainError('forbidden', 'defina uma nova senha antes de continuar');
+      return user;
+    },
+
     logout(token: string | undefined): void {
       if (token) sessions.delete(token);
     },

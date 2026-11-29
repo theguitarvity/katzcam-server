@@ -1,40 +1,132 @@
 // The only place that talks to cameras, through @katzcam/core.
+import os from 'node:os';
+
 import {
   AUDIO_REORDER_MS,
   AUDIO_STREAM,
   capabilitiesFrom,
   diagnose,
+  discoverCameras,
+  neighbours,
   onvifMove,
   Ptz,
+  RTSP_PORT,
   RtspSession,
   Talker,
   VIDEO_REORDER_MS,
   type Capabilities,
   type Check,
   type Direction,
+  type Found,
 } from '@katzcam/core';
 import { nodePlatform } from '@katzcam/core/node';
 
-import { DIAGNOSIS_SECONDS, MAX_AUDIO_BACKLOG, MAX_VIDEO_BACKLOG } from '../constants.ts';
+import { DIAGNOSIS_SECONDS, MAX_AUDIO_BACKLOG, MAX_VIDEO_BACKLOG, PREVIEW_WAIT_MS, REACH_MS, VIRTUAL_INTERFACES } from '../constants.ts';
+import type { Conversion } from '../application/conversion.ts';
+import type { CameraProbe, Converter, VideoSource } from '../application/ports.ts';
 import type { Camera } from '../domain/camera.ts';
 
 /** Where relayed media goes. */
 export type MediaSink = { backlog(): number; write(chunk: Uint8Array): void; end(): void };
 
-export function createCameraGateway(log: (line: string) => void = console.log) {
-  const viewers = new Map<MediaSink, { userId: string; session: RtspSession }>();
+/** This machine's IPv4 addresses on real networks, not on containers or tunnels. */
+export const ownAddresses = (interfaces = os.networkInterfaces()): string[] =>
+  Object.entries(interfaces)
+    .filter(([name]) => !VIRTUAL_INTERFACES.test(name))
+    .flatMap(([, list]) => list ?? [])
+    .filter(entry => entry.family === 'IPv4' && !entry.internal)
+    .map(entry => entry.address);
+
+/** A video session for the recorder, on the same stream the viewers get. */
+export const cameraVideoSource = (log: (line: string) => void = console.log): VideoSource => ({
+  open(camera, onFrame) {
+    const session = new RtspSession(nodePlatform, {
+      host: camera.host,
+      user: camera.user,
+      password: camera.password,
+      path: camera.capabilities.videoPath,
+      reorderMs: VIDEO_REORDER_MS,
+      onVideo: onFrame,
+    });
+    const started = session.start().catch(error => log(`recording of camera ${camera.id}: ${(error as Error).message}`));
+    // Stopping during the handshake would leave the camera streaming.
+    return { stop: () => started.then(() => session.stop()) };
+  },
+});
+
+export const cameraProbe: CameraProbe = {
+  async reachable(camera) {
+    try {
+      (await nodePlatform.connect(camera.host, RTSP_PORT, REACH_MS)).close();
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  /** Opens the stream just long enough for one clean keyframe. */
+  async keyframe(camera) {
+    let found: (data: Uint8Array | null) => void = () => {};
+    const first = new Promise<Uint8Array | null>(resolve => (found = resolve));
+    const session = new RtspSession(nodePlatform, {
+      host: camera.host,
+      user: camera.user,
+      password: camera.password,
+      path: camera.capabilities.videoPath,
+      onVideo: frame => {
+        if (frame.key && !frame.damaged) found(frame.data);
+      },
+    });
+    const timer = setTimeout(() => found(null), PREVIEW_WAIT_MS);
+    try {
+      await session.start();
+      return await first;
+    } finally {
+      clearTimeout(timer);
+      await session.stop();
+    }
+  },
+};
+
+export function createCameraGateway(log: (line: string) => void = console.log, conversion?: Conversion) {
+  const viewers = new Map<MediaSink, { userId: string; session: RtspSession; converter: Converter | null }>();
   const controllers = new Map<string, Ptz>();
   const talkers = new Map<string, Talker>();
 
   const stop = async (sink: MediaSink) => {
     const viewer = viewers.get(sink);
     viewers.delete(sink);
+    viewer?.converter?.stop();
     await viewer?.session.stop();
   };
 
   return {
     /** Video messages are [u32 length][u8 flags: 1 key, 2 damaged][Annex B]; audio is raw A-law. */
-    async relay(camera: Camera, media: 'video' | 'audio', userId: string, sink: MediaSink): Promise<void> {
+    async relay(camera: Camera, media: 'video' | 'audio', userId: string, sink: MediaSink, h264 = false): Promise<void> {
+      const picture = (data: Uint8Array, flags: number) => {
+        const head = Buffer.alloc(5);
+        head.writeUInt32BE(data.length, 0);
+        head.writeUInt8(flags, 4);
+        sink.write(Buffer.concat([head, data]));
+      };
+      let converter: Converter | null = null;
+      if (h264 && media === 'video') {
+        try {
+          converter = conversion!.open(({ data, key }) => {
+            if (sink.backlog() <= MAX_VIDEO_BACKLOG) picture(data, key ? 1 : 0);
+          });
+        } catch (error) {
+          log(`video of camera ${camera.id}: ${(error as Error).message}`);
+          return sink.end();
+        }
+        // Without a working converter the viewer must not wait for ever.
+        converter.done.catch(error => {
+          log(`video conversion: ${(error as Error).message}`);
+          void stop(sink);
+          sink.end();
+        });
+      }
+      // A converter needs a clean start, and again after a loss.
+      let waitingKey = true;
       const session = new RtspSession(nodePlatform, {
         host: camera.host,
         user: camera.user,
@@ -43,17 +135,20 @@ export function createCameraGateway(log: (line: string) => void = console.log) {
         media,
         reorderMs: media === 'video' ? VIDEO_REORDER_MS : AUDIO_REORDER_MS,
         onVideo: frame => {
-          if (sink.backlog() > MAX_VIDEO_BACKLOG) return;
-          const head = Buffer.alloc(5);
-          head.writeUInt32BE(frame.data.length, 0);
-          head.writeUInt8((frame.key ? 1 : 0) | (frame.damaged ? 2 : 0), 4);
-          sink.write(Buffer.concat([head, frame.data]));
+          if (!converter) {
+            if (sink.backlog() <= MAX_VIDEO_BACKLOG) picture(frame.data, (frame.key ? 1 : 0) | (frame.damaged ? 2 : 0));
+            return;
+          }
+          if (frame.damaged || converter.behind()) return void (waitingKey = true);
+          if (waitingKey && !frame.key) return;
+          waitingKey = false;
+          converter.push(frame.data);
         },
         onAudio: payload => {
           if (sink.backlog() < MAX_AUDIO_BACKLOG) sink.write(payload);
         },
       });
-      viewers.set(sink, { userId, session });
+      viewers.set(sink, { userId, session, converter });
       try {
         await session.start();
       } catch (error) {
@@ -89,6 +184,11 @@ export function createCameraGateway(log: (line: string) => void = console.log) {
     async diagnose(host: string, user: string, password: string, move: boolean, onCheck: (check: Check) => void): Promise<Capabilities> {
       const checks = await diagnose(nodePlatform, { host, user, password, seconds: DIAGNOSIS_SECONDS, move, onCheck });
       return capabilitiesFrom(checks);
+    },
+
+    /** Looks for cameras on the networks this machine is on. */
+    async discover(onFound: (found: Found) => void, signal: { cancelled: boolean }): Promise<void> {
+      await discoverCameras(nodePlatform, { hosts: neighbours(ownAddresses()), onFound, signal });
     },
 
     forget(cameraId: string): void {

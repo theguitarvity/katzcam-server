@@ -5,33 +5,103 @@ export const el = (tag, props = {}, ...children) => {
   return node;
 };
 
-export async function api(path, options) {
-  const reply = await fetch(path, options);
-  if (reply.status === 401 && path !== '/api/login') showLogin();
-  return reply;
+/* ---------- feedback ---------- */
+let waiting = 0;
+const SVG = 'http://www.w3.org/2000/svg';
+/** One of the drawings defined at the top of index.html. */
+export function icon(name) {
+  const node = document.createElementNS(SVG, 'svg');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  node.setAttribute('class', 'icon');
+  node.setAttribute('aria-hidden', 'true');
+  node.append(use);
+  return node;
 }
 
+export async function api(path, options) {
+  // Streams and the joystick have their own feedback: no bar for them.
+  const quiet = /\/(video|audio|ptz|talk|preview)(\?|$)/.test(path);
+  if (!quiet && ++waiting) $('progress').classList.add('on');
+  try {
+    const reply = await fetch(path, options);
+    if (reply.status === 401 && path !== '/api/login') showLogin();
+    return reply;
+  } finally {
+    if (!quiet && !--waiting) $('progress').classList.remove('on');
+  }
+}
+
+export function toast(message, failed = false) {
+  const node = el('div', { className: failed ? 'toast fail' : 'toast', textContent: message });
+  $('toasts').append(node);
+  setTimeout(() => node.remove(), 4000);
+}
+
+/** The button spins and cannot be pressed again while the action runs. */
+export async function busy(button, action) {
+  if (button.disabled) return;
+  button.disabled = true;
+  button.classList.add('busy');
+  try {
+    return await action();
+  } catch (error) {
+    toast(error.message === 'Failed to fetch' ? 'Sem resposta do servidor.' : error.message, true);
+  } finally {
+    button.disabled = false;
+    button.classList.remove('busy');
+  }
+}
+const failure = async reply => (await reply.json().catch(() => ({}))).error ?? `erro ${reply.status}`;
+
+/** The line under the picture, and the spinner over it while something is on its way. */
+function videoStatus(text, loading = false) {
+  if ($('status').textContent !== (loading ? '' : text)) $('status').textContent = loading ? '' : text;
+  $('video-loading').hidden = !loading;
+  if (loading) $('video-loading-text').textContent = text;
+}
+
+/* ---------- menu on narrow screens ---------- */
+function menu(open) {
+  $('app').classList.toggle('menu-open', open);
+  document.body.classList.toggle('no-scroll', open);
+  $('menu').setAttribute('aria-expanded', String(open));
+}
+$('menu').onclick = () => menu(true);
+$('scrim').onclick = () => menu(false);
+addEventListener('keydown', event => event.key === 'Escape' && menu(false));
+matchMedia('(min-width: 901px)').addEventListener('change', () => menu(false));
+
 /* ---------- navigation ---------- */
+const TITLES = { cameras: 'Câmeras', live: 'Ao vivo', people: 'Pessoas e grupos', connect: 'Conectar câmera', security: 'Segurança' };
 function show(view) {
+  menu(false);
+  $('page-title').textContent = TITLES[view];
+  scrollTo(0, 0);
   if (view !== 'live') closeLive();
   for (const section of document.querySelectorAll('[data-view]')) section.hidden = section.dataset.view !== view;
   for (const nav of document.querySelectorAll('.nav')) nav.classList.toggle('on', nav.dataset.page === (view === 'live' ? 'cameras' : view));
   if (view === 'cameras') loadCameras();
   dispatchEvent(new CustomEvent('katzcam:view', { detail: view }));
 }
-for (const nav of document.querySelectorAll('.nav')) nav.onclick = () => show(nav.dataset.page);
+for (const nav of document.querySelectorAll('[data-page]')) nav.onclick = () => show(nav.dataset.page);
 
 function showLogin() {
+  menu(false);
   closeLive();
   $('app').hidden = true;
+  $('new-password').hidden = true;
   $('login').hidden = false;
 }
-$('login').onsubmit = async event => {
+$('login').onsubmit = event => {
   event.preventDefault();
-  const reply = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('login-user').value, password: $('login-password').value }) });
-  if (!reply.ok) return ($('login-error').textContent = (await reply.json()).error);
-  $('login-password').value = $('login-error').textContent = '';
-  await start();
+  busy($('login').querySelector('button'), async () => {
+    $('login-error').textContent = '';
+    const reply = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('login-user').value, password: $('login-password').value }) });
+    if (!reply.ok) return ($('login-error').textContent = await failure(reply));
+    $('login-password').value = '';
+    await start();
+  });
 };
 
 /* ---------- who is signed in ---------- */
@@ -40,6 +110,12 @@ async function start() {
   const reply = await api('/api/me');
   if (!reply.ok) return;
   me = await reply.json();
+  $('new-password').hidden = !me.mustChangePassword;
+  // With a temporary password the server refuses everything else.
+  if (me.mustChangePassword) {
+    $('login').hidden = $('app').hidden = true;
+    return;
+  }
   $('me-name').textContent = me.username;
   // The server enforces this; here it only keeps the screen honest.
   for (const node of document.querySelectorAll('[data-admin]')) node.hidden = me.role !== 'admin';
@@ -51,43 +127,118 @@ $('logout').onclick = async () => {
   await api('/api/logout', { method: 'POST' });
   showLogin();
 };
+$('new-password').onsubmit = event => {
+  event.preventDefault();
+  const target = event.target;
+  const form = new FormData(target);
+  const [current, next, again] = ['current', 'next', 'again'].map(name => form.get(name));
+  const fail = text => ($('new-password-error').textContent = text);
+  if (next !== again) return fail('As senhas novas não conferem.');
+  busy(target.querySelector('.primary'), async () => {
+    const reply = await api('/api/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+    if (!reply.ok) return fail(await failure(reply));
+    target.reset();
+    fail('');
+    await start();
+    toast('Senha definida.');
+  });
+};
+$('new-password-leave').onclick = () => $('logout').onclick();
 $('change-password').onclick = async () => {
   const current = prompt('Senha atual');
   const next = current && prompt('Nova senha (8 caracteres ou mais)');
   if (!next) return;
-  const reply = await api('/api/password', { method: 'POST', body: JSON.stringify({ current, next }) });
-  alert(reply.ok ? 'Senha trocada.' : (await reply.json()).error);
+  busy($('change-password'), async () => {
+    const reply = await api('/api/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+    toast(reply.ok ? 'Senha trocada.' : await failure(reply), !reply.ok);
+  });
 };
 
 /* ---------- cameras ---------- */
-async function loadCameras() {
+const hhmm = time => new Date(time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+async function loadCameras(again = false) {
+  if (!$('camera-list').childElementCount) $('camera-list').replaceChildren(...[1, 2, 3].map(() => el('div', { className: 'skeleton' })));
   const reply = await api('/api/cameras');
-  if (!reply.ok) return;
+  if (!reply.ok) return toast('Não foi possível listar as câmeras.', true);
   const cameras = await reply.json();
+  const cards = cameras.map(camera => cameraCard(camera));
   $('camera-list').replaceChildren(
-    ...cameras.map(camera => el('button', { className: 'card', onclick: () => openLive(camera) }, el('strong', { textContent: camera.name }), el('span', { className: 'muted', textContent: camera.host ?? 'compartilhada com você' }))),
+    ...cards.map(card => card.node),
     ...(me?.role === 'admin'
-      ? [el('button', { className: 'card', onclick: () => show('connect') }, el('strong', { textContent: '+ Conectar câmera' }), el('span', { className: 'muted', textContent: cameras.length ? 'adicionar outra' : 'comece por aqui' }))]
+      ? [el('button', { className: 'card add', onclick: () => show('connect') }, el('strong', {}, icon('plus'), ' Conectar câmera'), el('span', { className: 'muted', textContent: cameras.length ? 'adicionar outra' : 'comece por aqui' }))]
       : cameras.length ? [] : [el('p', { className: 'muted', textContent: 'Nenhuma câmera foi compartilhada com você ainda.' })]),
   );
+  $('cameras-refresh').hidden = !cameras.length;
+  await Promise.all(cards.map(card => card.look(again)));
+}
+
+/** A card with the camera's still picture and whether it answers. */
+function cameraCard(camera) {
+  const picture = el('canvas', { width: 640, height: 360, className: 'thumb' });
+  const note = el('span', { className: 'thumb-note', textContent: 'Buscando imagem…' });
+  const dot = el('span', { className: 'dot', title: 'verificando' });
+  const when = el('span', { className: 'muted when', textContent: 'conectando…' });
+  const frame = el('div', { className: 'thumb-box loading' }, picture, note);
+  const node = el(
+    'button',
+    { className: 'card camera', onclick: () => openLive(camera) },
+    frame,
+    el('div', { className: 'card-info' }, dot, el('strong', { textContent: camera.name }), when),
+  );
+  const look = async again => {
+    frame.classList.add('loading');
+    try {
+      const codec = await pickCodec();
+      const query = new URLSearchParams([...(again ? [['again', '1']] : []), ...(codec === 'h264' ? [['codec', 'h264']] : [])]);
+      const reply = await api(`/api/cameras/${camera.id}/preview?${query}`);
+      if (!reply.ok) throw new Error();
+      const online = reply.headers.get('x-camera-online') === 'true';
+      const takenAt = Number(reply.headers.get('x-taken-at'));
+      const data = new Uint8Array(await reply.arrayBuffer());
+      dot.className = `dot ${online ? 'online' : 'offline'}`;
+      dot.title = online ? 'online' : 'sem resposta';
+      const drawn = data.length > 0 && (await still(picture, data).catch(() => false));
+      note.hidden = drawn;
+      note.textContent = data.length && !drawn ? 'Este navegador não mostra a imagem' : 'Sem imagem por enquanto';
+      when.textContent = !online ? 'sem resposta' : drawn ? `online · imagem das ${hhmm(takenAt)}` : 'online';
+    } catch {
+      note.textContent = 'Sem imagem por enquanto';
+      when.textContent = 'sem informação';
+    }
+    frame.classList.remove('loading');
+  };
+  return { node, look };
+}
+
+/** Draws one keyframe. A stacked picture is two lenses: the card shows the top one. */
+async function still(target, data) {
+  const codec = await pickCodec();
+  if (!codec) return false;
+  let drawn = false;
+  const decoder = new VideoDecoder({
+    output: frame => {
+      const width = frame.displayWidth, height = frame.displayHeight;
+      const shown = height > width ? height / 2 : height;
+      Object.assign(target, { width, height: shown });
+      target.getContext('2d').drawImage(frame, 0, 0, width, height);
+      frame.close();
+      drawn = true;
+    },
+    error: () => {},
+  });
+  decoder.configure(CODECS[codec]);
+  decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data }));
+  await decoder.flush();
+  decoder.close();
+  return drawn;
 }
 
 /* ---------- connect wizard ---------- */
 let pending = null;
-$('connect-form').onsubmit = async event => {
-  event.preventDefault();
-  const form = new FormData(event.target);
-  const camera = { name: form.get('name'), host: form.get('host').trim(), user: form.get('user'), password: form.get('password') };
-  const button = event.target.querySelector('button');
-  button.disabled = true;
-  $('save').hidden = true;
-  $('checks').replaceChildren(el('li', {}, el('span'), el('span', { className: 'muted', textContent: 'Testando, leva cerca de um minuto…' })));
-  const reply = await api('/api/diagnose', { method: 'POST', body: JSON.stringify({ ...camera, move: form.has('move') }) });
-  if (!reply.ok) {
-    button.disabled = false;
-    return $('checks').replaceChildren(el('li', { className: 'fail' }, el('b', { textContent: 'erro' }), el('span', { textContent: (await reply.json().catch(() => ({}))).error ?? 'falhou' })));
-  }
-  $('checks').replaceChildren();
+
+// Each line of a streamed answer, as it arrives.
+async function eachLine(reply, handle) {
   const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
   let text = '';
   for (;;) {
@@ -96,26 +247,100 @@ $('connect-form').onsubmit = async event => {
     text += value;
     const lines = text.split('\n');
     text = lines.pop();
-    for (const line of lines.filter(Boolean)) {
-      const message = JSON.parse(line);
-      if (message.check) {
-        const { result, title, detail } = message.check;
-        $('checks').append(el('li', { className: result }, el('b', { textContent: result }), el('span', { textContent: title }, el('small', { textContent: detail }))));
-      } else pending = { ...camera, capabilities: message.capabilities };
-    }
+    for (const line of lines.filter(Boolean)) handle(JSON.parse(line));
+  }
+}
+
+$('discover').onclick = async () => {
+  const button = $('discover'), status = $('discover-status'), list = $('discovered');
+  button.disabled = true;
+  button.classList.add('busy');
+  list.replaceChildren();
+  status.textContent = 'Procurando, leva alguns segundos…';
+  try {
+    const saved = await (await api('/api/cameras')).json();
+    const reply = await api('/api/discover', { method: 'POST' });
+    if (!reply.ok) throw new Error();
+    let count = 0;
+    await eachLine(reply, ({ found }) => {
+      if (!found) return;
+      count++;
+      const known = saved.find(camera => camera.host === found.host);
+      list.append(
+        el('button', {
+          type: 'button',
+          className: 'chip',
+          textContent: known ? `${found.host} · já salva como ${known.name}` : found.host,
+          onclick: () => {
+            $('connect-form').elements.host.value = found.host;
+            $('connect-form').elements.password.focus();
+          },
+        }),
+      );
+    });
+    status.textContent = count ? 'Toque no endereço para usar.' : 'Nada encontrado. Confira se a câmera está ligada na mesma rede, ou digite o IP.';
+  } catch {
+    status.textContent = 'A busca falhou. Digite o IP.';
   }
   button.disabled = false;
-  $('save').hidden = !pending || !$('checks').querySelector('.ok');
+  button.classList.remove('busy');
 };
-$('save').onclick = async () => {
-  const reply = await api('/api/cameras', { method: 'POST', body: JSON.stringify(pending) });
-  if (!reply.ok) return;
-  pending = null;
-  $('connect-form').reset();
-  $('checks').replaceChildren();
-  $('save').hidden = true;
-  show('cameras');
+$('connect-form').onsubmit = event => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  const camera = { name: form.get('name'), host: form.get('host').trim(), user: form.get('user'), password: form.get('password') };
+  busy(event.target.querySelector('button'), async () => {
+    pending = null;
+    $('save').hidden = true;
+    const waiting = el('li', { className: 'waiting' }, el('span', { className: 'spinner' }), el('span', { textContent: 'Testando, leva cerca de um minuto…' }));
+    $('checks').replaceChildren(waiting);
+    try {
+      const reply = await api('/api/diagnose', { method: 'POST', body: JSON.stringify({ ...camera, move: form.has('move') }) });
+      if (!reply.ok) throw new Error(await failure(reply));
+      await eachLine(reply, message => {
+        if (!message.check) return (pending = { ...camera, capabilities: message.capabilities });
+        const { result, title, detail } = message.check;
+        waiting.before(el('li', { className: result }, el('b', { textContent: result }), el('span', { textContent: title }, el('small', { textContent: detail }))));
+      });
+    } finally {
+      waiting.remove();
+    }
+    $('save').hidden = !pending || !$('checks').querySelector('.ok');
+  });
 };
+$('save').onclick = () =>
+  busy($('save'), async () => {
+    const reply = await api('/api/cameras', { method: 'POST', body: JSON.stringify(pending) });
+    if (!reply.ok) throw new Error(await failure(reply));
+    pending = null;
+    $('connect-form').reset();
+    $('discovered').replaceChildren();
+    $('discover-status').textContent = '';
+    $('checks').replaceChildren();
+    $('save').hidden = true;
+    toast('Câmera salva.');
+    show('cameras');
+  });
+
+/* ---------- what can this browser decode? ---------- */
+// The cameras send H.265. Many browsers on Linux have WebCodecs without it: for
+// those the server converts to H.264.
+const CODECS = {
+  hevc: { codec: 'hev1.1.6.L150.B0', optimizeForLatency: true },
+  h264: { codec: 'avc1.42E033', optimizeForLatency: true },
+};
+const supported = config => VideoDecoder.isConfigSupported(config).then(answer => !!answer.supported, () => false);
+let chosen = null;
+const pickCodec = () =>
+  (chosen ??= (async () => {
+    if (!window.VideoDecoder) return null;
+    if (await supported(CODECS.hevc)) return 'hevc';
+    return (await supported(CODECS.h264)) ? 'h264' : null;
+  })());
+const asking = codec => (codec === 'h264' ? '?codec=h264' : '');
+const NO_DECODER = window.isSecureContext
+  ? 'Este navegador não decodifica o vídeo. Use outro navegador.'
+  : 'Abra pelo endereço https para o navegador poder decodificar o vídeo.';
 
 /* ---------- live view ---------- */
 const canvas = $('view'), ctx = canvas.getContext('2d');
@@ -123,6 +348,8 @@ let live = null; // { camera, abort }
 let lens = 'top';
 
 function closeLive() {
+  playing?.abort();
+  playing = null;
   if (!live) return;
   stopSound();
   stopTalk();
@@ -135,6 +362,8 @@ function closeLive() {
 async function openLive(camera) {
   closeLive();
   show('live');
+  $('page-title').textContent = camera.name;
+  videoStatus('');
   const current = (live = { camera, abort: new AbortController(), decoder: null, waiting: true });
   $('live-name').textContent = camera.name;
   stackedPicture = false;
@@ -142,11 +371,22 @@ async function openLive(camera) {
   $('sound').hidden = !camera.capabilities.sound || !camera.permissions.listen;
   $('talk').hidden = !camera.capabilities.talk || !camera.permissions.talk || !navigator.mediaDevices;
   $('lenses').hidden = true;
+  $('history-live').hidden = true;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!window.VideoDecoder) return ($('status').textContent = 'Este navegador não decodifica o vídeo. Abra por https ou use outro.');
-  $('status').textContent = 'conectando…';
+  if (me?.role === 'admin') {
+    $('record').checked = !!camera.record;
+    $('history-day').value ||= today();
+    loadHistory(camera);
+  }
+  const codec = await pickCodec();
+  if (live !== current) return; // another view was opened meanwhile
+  // No stream is asked for: it would only occupy the camera.
+  if (!codec) return videoStatus(NO_DECODER);
+  current.codec = codec;
+  videoStatus('Conectando…', true);
   try {
-    const reader = (await api(`/api/cameras/${camera.id}/video`, { signal: current.abort.signal })).body.getReader();
+    const reader = (await api(`/api/cameras/${camera.id}/video${asking(codec)}`, { signal: current.abort.signal })).body.getReader();
+    if (live === current && !current.decoder) videoStatus('Aguardando imagem…', true);
     let buffer = new Uint8Array(0), time = 0;
     for (;;) {
       const { value, done } = await reader.read();
@@ -162,11 +402,105 @@ async function openLive(camera) {
         buffer = buffer.subarray(5 + length);
       }
     }
-    if (live === current) $('status').textContent = 'O vídeo foi encerrado. Abra a câmera de novo.';
+    if (live === current) videoStatus('O vídeo foi encerrado. Abra a câmera de novo.');
   } catch (error) {
-    if (error.name !== 'AbortError') $('status').textContent = `Falha no vídeo: ${error.message}`;
+    if (error.name !== 'AbortError') videoStatus(`Falha no vídeo: ${error.message}`);
   }
 }
+
+/* ---------- recordings ---------- */
+let playing = null; // AbortController of the playback in progress
+const pad = n => String(n).padStart(2, '0');
+const today = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const clock = time => new Date(time).toLocaleTimeString('pt-BR');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+async function loadHistory(camera) {
+  $('timeline').classList.add('loading');
+  $('history-status').textContent = 'Carregando…';
+  const reply = await api(`/api/cameras/${camera.id}/recordings`);
+  $('timeline').classList.remove('loading');
+  if (live?.camera !== camera) return;
+  if (!reply.ok) return ($('history-status').textContent = 'Não foi possível ler as gravações.');
+  const midnight = new Date(`${$('history-day').value || today()}T00:00:00`).getTime();
+  const all = await reply.json();
+  const day = all.filter(s => s.start >= midnight && s.start < midnight + DAY_MS);
+  $('timeline').replaceChildren(
+    ...day.map(segment => {
+      const block = el('button', { title: `${clock(segment.start)} a ${clock(segment.end)}`, onclick: () => play(camera, day, segment) });
+      block.style.left = `${(100 * (segment.start - midnight)) / DAY_MS}%`;
+      block.style.width = `${(100 * (segment.end - segment.start)) / DAY_MS}%`;
+      block.dataset.start = segment.start;
+      return block;
+    }),
+  );
+  const megabytes = Math.round(all.reduce((sum, s) => sum + s.bytes, 0) / 1e6);
+  $('history-status').textContent = day.length
+    ? `Toque na linha para assistir. Esta câmera ocupa ${megabytes} MB.`
+    : camera.record ? 'Gravando. Ainda não há trechos neste dia.' : 'Nada gravado neste dia.';
+}
+
+const wait = (ms, signal) =>
+  new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+
+/** Plays from the chosen segment to the end of the day, jumping over gaps. */
+async function play(camera, segments, first) {
+  const codec = await pickCodec();
+  if (!codec) return ($('history-status').textContent = `A gravação continua guardada. ${NO_DECODER}`);
+  closeLive();
+  const abort = (playing = new AbortController());
+  const current = (live = { camera, abort, codec, decoder: null, waiting: true });
+  $('history-live').hidden = false;
+  let stamp = 0;
+  try {
+    for (const segment of segments.slice(segments.indexOf(first))) {
+      videoStatus('Carregando gravação…', true);
+      const reply = await api(`/api/cameras/${camera.id}/recordings/${segment.start}${asking(codec)}`, { signal: abort.signal });
+      if (!reply.ok) continue; // deleted by retention meanwhile
+      const bytes = new Uint8Array(await reply.arrayBuffer());
+      const view = new DataView(bytes.buffer);
+      for (const block of $('timeline').children) block.classList.toggle('on', Number(block.dataset.start) === segment.start);
+      const began = performance.now();
+      for (let at = 0; at + 9 <= bytes.length; ) {
+        const length = view.getUint32(at), offset = view.getUint32(at + 5);
+        if (at + 9 + length > bytes.length) break; // still being written
+        await wait(began + offset / Number($('speed').value) - performance.now(), abort.signal);
+        if (abort.signal.aborted) return;
+        decode(current, bytes[at + 4], (stamp += 66000), bytes.slice(at + 9, at + 9 + length));
+        $('history-status').textContent = `Gravação de ${new Date(segment.start + offset).toLocaleString('pt-BR')}`;
+        at += 9 + length;
+      }
+    }
+    videoStatus('');
+    $('history-status').textContent = 'Fim das gravações deste dia.';
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    videoStatus('');
+    $('history-status').textContent = `Falha na reprodução: ${error.message}`;
+  }
+}
+
+$('record').onchange = async () => {
+  const camera = live?.camera;
+  if (!camera) return;
+  const record = $('record').checked;
+  const reply = await api(`/api/cameras/${camera.id}`, { method: 'PATCH', body: JSON.stringify({ record }) });
+  if (reply.ok) camera.record = record;
+  else $('record').checked = !record;
+  toast(!reply.ok ? 'Não foi possível mudar a gravação.' : record ? 'Gravação ligada.' : 'Gravação desligada.', !reply.ok);
+  loadHistory(camera);
+};
+$('history-day').onchange = () => live && loadHistory(live.camera);
+$('history-refresh').onclick = () => live && busy($('history-refresh'), () => loadHistory(live.camera));
+$('history-live').onclick = () => live && openLive(live.camera);
 
 /* Movement only where the camera supports it: on two-lens cameras one lens is fixed. */
 let stackedPicture = false;
@@ -190,8 +524,8 @@ function decode(current, flags, timestamp, data) {
   // After a loss, hold the last picture until a clean keyframe.
   if (flags & 2) return (current.waiting = true);
   if (!current.decoder || current.decoder.state === 'closed') {
-    current.decoder = new VideoDecoder({ output: draw, error: error => ($('status').textContent = `decodificador: ${error.message}`) });
-    current.decoder.configure({ codec: 'hev1.1.6.L150.B0', optimizeForLatency: true });
+    current.decoder = new VideoDecoder({ output: draw, error: error => videoStatus(`decodificador: ${error.message}`) });
+    current.decoder.configure(CODECS[current.codec]);
     current.waiting = true;
   }
   if (current.waiting && !key) return;
@@ -213,7 +547,7 @@ function draw(frame) {
   // iOS ignores drawImage's source rectangle for a VideoFrame: shift and let it clip.
   ctx.drawImage(frame, 0, half && lens === 'bottom' ? -target : 0, width, height);
   frame.close();
-  $('status').textContent = '';
+  videoStatus('');
 }
 for (const chip of document.querySelectorAll('[data-lens]')) {
   chip.onclick = () => {
@@ -223,10 +557,17 @@ for (const chip of document.querySelectorAll('[data-lens]')) {
   };
 }
 $('back').onclick = () => show('cameras');
+$('cameras-refresh').onclick = () => busy($('cameras-refresh'), () => loadCameras(true));
 $('remove').onclick = async () => {
-  if (!live || !confirm(`Remover ${live.camera.name}?`)) return;
-  await api(`/api/cameras/${live.camera.id}`, { method: 'DELETE' });
-  show('cameras');
+  if (!live || !confirm(`Remover ${live.camera.name}? As gravações dela também são apagadas.`)) return;
+  const { id } = live.camera;
+  busy($('remove'), async () => {
+    const reply = await api(`/api/cameras/${id}`, { method: 'DELETE' });
+    if (!reply.ok) throw new Error(await failure(reply));
+    $('camera-list').replaceChildren();
+    toast('Câmera removida.');
+    show('cameras');
+  });
 };
 
 /* ---------- joystick ---------- */

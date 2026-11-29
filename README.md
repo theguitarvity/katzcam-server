@@ -34,6 +34,26 @@ On the first start an `admin` account is created; its password is in
 `data/`, unencrypted, readable only by the server's user: protect that machine,
 and never expose the server to the internet.
 
+## Browsers without H.265
+
+The cameras send H.265, which several browsers (many on Linux) cannot decode.
+For those the server converts to H.264 with `ffmpeg`, while they watch, play a
+recording or load a picture; at most three at once. Other browsers get the video
+untouched. The Docker image includes ffmpeg; without Docker install it, built
+with libx264, to have this.
+
+## Forgot the password
+
+On the server's machine, ask for a temporary one (the default account is `admin`;
+an unknown name becomes a new administrator), then restart the server:
+
+    docker exec katzcam node packages/server/src/reset-password.ts admin
+    docker restart katzcam
+
+Without Docker: `npm run reset-password -w @katzcam/server -- admin`, with the
+same `KATZCAM_DATA` as the server. Signing in with it only allows choosing a new
+password.
+
 ## People at home
 
 The administrator opens "Pessoas e grupos" and:
@@ -81,6 +101,25 @@ over UDP straight to the server.
 Compose). Your cameras stay in the `katzcam-data` volume.
 
 **Do not** publish port 8080 to the internet. From outside, use a VPN.
+
+## Record
+
+An administrator opens a camera and turns on "Gravar". The server then keeps its
+own session to that camera and writes the video exactly as it arrives (no
+re-encoding, no sound) in files of about one minute under `data/recordings`.
+The oldest are deleted past `KATZCAM_RECORD_GB` (default 20) or
+`KATZCAM_RECORD_DAYS` (default 7). Only administrators see the history.
+Recordings are not encrypted: protect the server. Removing a camera deletes its
+recordings.
+
+## Find your camera
+
+"Conectar câmera" has "Procurar câmeras na rede", so you need not type the
+address. It tries port 554 on the 254 addresses of each network the server is on
+(a /24 around its own) and lists those that answer RTSP, without sending a
+password. It takes about 12 seconds. A listed address may be a recorder or
+another RTSP device: "Testar câmera" tells. A camera on another subnet or VLAN is
+not found; type its address.
 
 ## Check your camera
 

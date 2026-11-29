@@ -1,6 +1,7 @@
 FROM node:24-alpine
-# openssl creates the self-signed certificate on first start
-RUN apk add --no-cache openssl
+# openssl creates the self-signed certificate on first start; ffmpeg converts
+# video only for browsers that cannot decode H.265
+RUN apk add --no-cache openssl ffmpeg
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/

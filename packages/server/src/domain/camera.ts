@@ -3,7 +3,7 @@ import type { Capabilities } from '@katzcam/core';
 import { MAX_NAME_LENGTH } from '../constants.ts';
 import { DomainError } from './errors.ts';
 
-export type Camera = { id: string; name: string; host: string; user: string; password: string; capabilities: Capabilities };
+export type Camera = { id: string; name: string; host: string; user: string; password: string; capabilities: Capabilities; record?: boolean };
 
 /** Only private network addresses may be diagnosed or added. */
 export const isPrivateHost = (host: string): boolean =>

@@ -8,60 +8,120 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7z"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.500" cy="15.500" r="5.500"/><path d="m21 2-9.600 9.600M15.500 7.500l3 3L22 7l-3-3"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.800 2.800 0 0 1 4 4L7.500 20.500 2 22l1.500-5.500z"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.500 8.500a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.300-4.300"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.500-6.200L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.500 6.200L3 16M3 21v-5h5"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.700L3 8M3 3v5h5M12 7v5l4 2"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+</svg>
+<div id="progress" aria-hidden="true"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 <form id="login" class="login box" hidden>
   <img class="logo-big" src="/logo.svg" alt="">
   <h1>Katz<span>Cam</span></h1>
   <p class="muted">Entre com o seu acesso deste servidor.</p>
   <input id="login-user" autocomplete="username" autocapitalize="none" placeholder="usuário (admin)" aria-label="Usuário">
   <input id="login-password" type="password" autocomplete="current-password" aria-label="Senha de acesso" placeholder="senha">
-  <button class="primary">Entrar</button>
+  <button class="primary"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Entrar</button>
   <p id="login-error" class="error"></p>
 </form>
 
+<form id="new-password" class="login box" hidden>
+  <img class="logo-big" src="/logo.svg" alt="">
+  <h1>Nova senha</h1>
+  <p class="muted">Você entrou com uma senha temporária. Defina a sua para continuar.</p>
+  <input name="current" type="password" autocomplete="current-password" placeholder="senha temporária" aria-label="Senha temporária" required>
+  <input name="next" type="password" autocomplete="new-password" placeholder="nova senha (8 ou mais)" aria-label="Nova senha" minlength="8" required>
+  <input name="again" type="password" autocomplete="new-password" placeholder="repita a nova senha" aria-label="Repita a nova senha" minlength="8" required>
+  <button class="primary"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Salvar e entrar</button>
+  <button type="button" id="new-password-leave" class="ghost">Sair</button>
+  <p id="new-password-error" class="error" role="alert"></p>
+</form>
+
 <div id="app" class="shell" hidden>
-  <nav class="side">
-    <div class="brand"><img src="/logo.svg" alt=""> Katz<b>Cam</b> <span>servidor</span></div>
+  <div class="topbar">
+    <button id="menu" class="burger" aria-label="Abrir o menu" aria-controls="side" aria-expanded="false"><span></span><span></span><span></span></button>
+    <img src="/logo.svg" alt="">
+    <strong id="page-title">Câmeras</strong>
+  </div>
+  <div id="scrim"></div>
+  <nav class="side" id="side" aria-label="Menu">
+    <div class="brand"><img src="/logo.svg" alt=""><em>Katz<b>Cam</b></em> <span>servidor</span></div>
     <h4>Casa</h4>
-    <button data-page="cameras" class="nav">Câmeras</button>
+    <button data-page="cameras" class="nav"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Câmeras</span></button>
     <h4 data-admin>Configurar</h4>
-    <button data-page="connect" class="nav" data-admin>Conectar câmera</button>
-    <button data-page="people" class="nav" data-admin>Pessoas e grupos</button>
+    <button data-page="connect" class="nav" data-admin><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Conectar câmera</span></button>
+    <button data-page="people" class="nav" data-admin><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span>Pessoas e grupos</span></button>
     <h4>Ajuda</h4>
-    <button data-page="security" class="nav">Segurança</button>
-    <a class="nav support" href="https://www.patreon.com/c/mrlopito" target="_blank" rel="noopener noreferrer">♥ Apoiar o projeto</a>
-    <div class="me"><strong id="me-name"></strong><button id="change-password" class="ghost">Trocar senha</button><button id="logout" class="ghost">Sair</button></div>
+    <button data-page="security" class="nav"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Segurança</span></button>
+    <a class="nav support" href="https://www.patreon.com/c/mrlopito" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>Apoiar o projeto</span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+    <div class="me"><div class="who">Conectado como <strong id="me-name"></strong></div><button id="change-password"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Trocar senha</button><button id="logout"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg>Sair</button></div>
   </nav>
 
   <main>
     <section data-view="cameras">
-      <header><h2>Câmeras</h2><p class="muted">Direto na sua rede, sem nuvem.</p></header>
+      <header class="row"><div class="grow"><h2>Câmeras</h2><p class="muted">Direto na sua rede, sem nuvem.</p></div><button id="cameras-refresh" class="chip" hidden><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Atualizar imagens</button></header>
       <div id="camera-list" class="grid"></div>
     </section>
 
     <section data-view="live" hidden>
-      <header class="row"><button id="back" class="ghost">‹ Câmeras</button><h2 id="live-name"></h2><button id="remove" class="ghost danger" data-admin>Remover</button></header>
+      <header class="row"><button id="back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Câmeras</button><h2 id="live-name"></h2><button id="remove" class="danger" data-admin><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Remover</button></header>
       <div class="live">
         <div class="box">
-          <canvas id="view" width="640" height="360"></canvas>
+          <div class="stage">
+            <canvas id="view" width="640" height="360"></canvas>
+            <div id="video-loading" class="stage-loading" hidden><span class="spinner big"></span><span id="video-loading-text"></span></div>
+          </div>
           <div class="box-body">
             <div id="lenses" class="chips" hidden>
               <button class="chip on" data-lens="top">Lente de cima</button>
               <button class="chip" data-lens="bottom">Lente de baixo</button>
               <button class="chip" data-lens="both">As duas</button>
             </div>
-            <div class="row"><button id="sound" class="chip">Ouvir</button><button id="talk" class="chip">Segure para falar</button><span id="status" class="muted"></span></div>
+            <div class="row"><button id="sound" class="chip"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>Ouvir</button><button id="talk" class="chip"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Segure para falar</button><span id="status" class="muted"></span></div>
           </div>
         </div>
         <div class="box box-body">
-          <h3>Movimento</h3>
+          <h3><svg class="icon" aria-hidden="true"><use href="#i-move"/></svg>Movimento</h3>
           <p id="locked" class="locked" hidden></p>
           <div id="ptz" class="box-body flush">
             <div id="stick" aria-label="Joystick"><div id="knob"></div></div>
             <label>Passos por toque <select id="steps"><option selected>1</option><option>3</option><option>6</option><option>12</option></select></label>
           </div>
-          <h3>Áudio</h3>
+          <h3><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>Áudio</h3>
           <label>Taxa da fala <select id="rate"><option>8000</option><option>16000</option></select></label>
         </div>
+      </div>
+      <div id="history" class="box box-body" data-admin>
+        <div class="row">
+          <h3><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>Gravações</h3>
+          <label class="check"><input id="record" type="checkbox"> Gravar</label>
+          <input id="history-day" type="date" aria-label="Dia das gravações">
+          <label class="check">Velocidade <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="8">8x</option></select></label>
+          <button id="history-refresh" class="chip"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Atualizar</button>
+          <button id="history-live" class="chip" hidden><svg class="icon" aria-hidden="true"><use href="#i-live"/></svg>Voltar ao vivo</button>
+        </div>
+        <div id="timeline" role="group" aria-label="Linha do tempo do dia"></div>
+        <div class="hours muted"><span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span></div>
+        <span id="history-status" class="muted" role="status"></span>
       </div>
     </section>
 
@@ -70,7 +130,7 @@
       <p id="people-error" class="error"></p>
       <div class="columns">
         <div class="box box-body">
-          <h3>Grupos</h3>
+          <h3><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Grupos</h3>
           <div id="groups" class="stack"></div>
           <form id="group-form" class="stack">
             <input name="name" placeholder="Nome do grupo (ex.: Moradores)" required>
@@ -84,7 +144,7 @@
           </form>
         </div>
         <div class="box box-body">
-          <h3>Pessoas</h3>
+          <h3><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg>Pessoas</h3>
           <div id="users" class="stack"></div>
           <form id="user-form" class="stack">
             <input name="username" placeholder="Usuário (ex.: maria)" autocapitalize="none" required>
@@ -105,16 +165,18 @@
         <li class="box box-body"><h3>3. Tenha a senha de acesso local</h3><p>É a senha usada por gravadores e programas de terceiros (RTSP/NVR), definida no app do fabricante. Não é a senha da sua conta.</p></li>
         <li class="box box-body">
           <h3>4. Teste e salve</h3>
+          <div class="row"><button type="button" id="discover" class="chip"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Procurar câmeras na rede</button><span id="discover-status" class="muted" role="status"></span></div>
+          <div id="discovered" class="stack"></div>
           <form id="connect-form" class="form-grid">
             <label>Nome <input name="name" placeholder="Quintal"></label>
             <label>Endereço IP <input name="host" required></label>
             <label>Usuário <input name="user" value="admin"></label>
             <label>Senha local <input name="password" type="password" required autocomplete="off"></label>
             <label class="check"><input name="move" type="checkbox" checked> mover a lente um passo no teste</label>
-            <button class="primary">Testar câmera</button>
+            <button class="primary"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Testar câmera</button>
           </form>
           <ul id="checks" class="checks"></ul>
-          <button id="save" class="primary" hidden>Salvar câmera</button>
+          <button id="save" class="primary" hidden><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg>Salvar câmera</button>
         </li>
       </ol>
     </section>

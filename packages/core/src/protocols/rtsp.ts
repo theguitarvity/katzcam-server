@@ -1,7 +1,7 @@
 // One RTSP session carrying one track over RTP/UDP.
 import { ascii, concat, latin1 } from '../domain/bytes.ts';
 import { HevcDepacketizer, Reorder, payloadOf, type VideoFrame } from '../domain/rtp.ts';
-import { DEFAULT_USER, RTSP_KEEPALIVE_MS, RTSP_PORT, RTSP_TIMEOUT_MS, TEARDOWN_WAIT_MS, VIDEO_REORDER_MS } from '../constants.ts';
+import { DEFAULT_USER, DISCOVERY_CONNECT_MS, DISCOVERY_REPLY_MS, RTSP_KEEPALIVE_MS, RTSP_PORT, RTSP_TIMEOUT_MS, TEARDOWN_WAIT_MS, VIDEO_REORDER_MS } from '../constants.ts';
 import { sleep, type Platform, type TcpConnection, type UdpPair } from '../application/ports.ts';
 
 export type Reply = { status: number; headers: Record<string, string>; body: string };
@@ -26,6 +26,40 @@ export class RtspError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/**
+ * Whether something speaks RTSP there. One OPTIONS, no password: it opens no
+ * stream. Resolves with the `Server` header (may be empty), or null.
+ */
+export async function probeRtsp(
+  platform: Platform,
+  host: string,
+  port = RTSP_PORT,
+  connectMs = DISCOVERY_CONNECT_MS,
+  replyMs = DISCOVERY_REPLY_MS,
+): Promise<{ server: string } | null> {
+  let connection: TcpConnection;
+  try {
+    connection = await platform.connect(host, port, connectMs);
+  } catch {
+    return null;
+  }
+  return new Promise(resolve => {
+    let reply = '';
+    const finish = () => {
+      clearTimeout(timer);
+      connection.close();
+      resolve(reply.startsWith('RTSP/') ? { server: /\r\nServer:[ \t]*([^\r\n]*)/i.exec(reply)?.[1] ?? '' } : null);
+    };
+    const timer = setTimeout(finish, replyMs);
+    connection.onData(data => {
+      reply += latin1(data);
+      if (reply.includes('\r\n\r\n')) finish();
+    });
+    connection.onClose(finish);
+    connection.write(ascii(`OPTIONS rtsp://${host}:${port} RTSP/1.0\r\nCSeq: 1\r\n\r\n`));
+  });
 }
 
 export class RtspSession {
