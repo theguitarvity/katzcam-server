@@ -199,6 +199,8 @@ function cameraCard(camera) {
         drawn = data.length > 0 && (await still(picture, data, name).catch(() => false));
         if (drawn || !data.length) break;
       }
+      const online = reply.headers.get('x-camera-online') === 'true';
+      const takenAt = Number(reply.headers.get('x-taken-at'));
       dot.className = `dot ${online ? 'online' : 'offline'}`;
       dot.title = online ? 'online' : 'sem resposta';
       note.hidden = drawn;
@@ -644,6 +646,13 @@ function hold(direction) {
   ptz(camera, direction ?? 'release');
   // Renewed while held, so a lost "release" cannot leave the motor running.
   if (direction) renew = setInterval(() => ptz(camera, direction), 500);
+}
+/** One tap of movement, for a remote control: it stops by itself. */
+export function step(direction) {
+  const camera = live?.camera;
+  if (!camera || $('ptz').hidden) return;
+  ptz(camera, direction);
+  ptz(camera, 'release');
 }
 function track(event) {
   const box = stick.getBoundingClientRect();

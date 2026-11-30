@@ -22,6 +22,7 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/theme.js': ['theme.js', 'text/javascript'],
+  '/tv.js': ['tv.js', 'text/javascript'],
   '/people.js': ['people.js', 'text/javascript'],
   '/app.css': ['app.css', 'text/css'],
   '/logo.svg': ['logo.svg', 'image/svg+xml'],

@@ -44,6 +44,12 @@ once; later renewals are picked up by themselves. Access by address keeps
 working with the self-signed certificate. A public certificate lists the name in
 public logs.
 
+## On a television
+
+Open the address with `?tv` (what a television app should load): cameras only,
+driven by the remote. Arrows choose a camera and OK opens it; while watching,
+arrows move it one step, OK changes lens and Back returns.
+
 ## Browsers without H.265
 
 The cameras send H.265, which several browsers (many on Linux) cannot decode.
