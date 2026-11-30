@@ -215,14 +215,19 @@ html.tv #pair-close { display: none; }
 /* ---------- TV menu ---------- */
 #tv-menu { display: none; }
 #rename-form input { min-width: 14ch; }
-html.tv #tv-menu { display: flex; flex-direction: column; gap: 8px; position: fixed; top: 0; bottom: 0; left: 0; width: 21vw; padding: 4vh 1.2vw; background: var(--panel); border-right: 1px solid var(--border); }
-html.tv #tv-menu .brand { margin-bottom: 3vh; font-size: 1.3rem; }
-html.tv #tv-menu .brand img { width: 44px; height: 44px; }
-html.tv #tv-menu button { display: flex; justify-content: flex-start; min-height: 48px; border: 0; background: none; font-size: .95rem; }
-html.tv #tv-menu button:focus { outline: 4px solid var(--accent); outline-offset: 0; background: var(--accent-soft); }
+/* A narrow rail of icons; it opens over the page while something in it is chosen. */
+html.tv #tv-menu { display: flex; flex-direction: column; gap: 8px; position: fixed; z-index: 30; top: 0; bottom: 0; left: 0; width: 84px; overflow: hidden; padding: 4vh 14px; background: var(--panel); border-right: 1px solid var(--border); transition: width .18s ease, box-shadow .18s; }
+html.tv #tv-menu:focus-within, html.tv #tv-menu:hover { width: max(260px, 21vw); box-shadow: 14px 0 40px rgba(0,0,0,.45); }
+html.tv #tv-menu .brand { margin-bottom: 3vh; padding: 0 6px; font-size: 1.3rem; white-space: nowrap; }
+html.tv #tv-menu .brand img { width: 44px; height: 44px; flex-shrink: 0; }
+html.tv #tv-menu button { display: flex; justify-content: flex-start; gap: 14px; min-height: 52px; padding: 0 16px; border: 0; background: none; font-size: .95rem; white-space: nowrap; }
+html.tv #tv-menu button > .icon { width: 22px; height: 22px; }
+html.tv #tv-menu span, html.tv #tv-menu .brand em { opacity: 0; transition: opacity .15s; }
+html.tv #tv-menu:focus-within span, html.tv #tv-menu:hover span, html.tv #tv-menu:focus-within .brand em, html.tv #tv-menu:hover .brand em { opacity: 1; }
+html.tv #tv-menu button:focus { outline: 4px solid var(--accent); outline-offset: -4px; background: var(--accent-soft); }
 html.tv #tv-menu .tv-end { margin-top: auto; display: grid; gap: 8px; }
-html.tv main { margin-left: 21vw; padding: 4vh 2.5vw; }
-html.tv .grid { grid-template-columns: repeat(auto-fill, minmax(max(320px, 33vw), 1fr)); }
+html.tv main { margin-left: 84px; padding: 4vh 2.5vw; }
+html.tv .grid { grid-template-columns: repeat(auto-fill, minmax(max(360px, 40vw), 1fr)); }
 html.tv .tv-panel { max-width: 640px; }
 html.tv .tv-panel button { min-height: 52px; justify-content: flex-start; }
 html.tv .tv-panel input { flex: 1; min-height: 52px; }

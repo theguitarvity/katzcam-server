@@ -140,6 +140,8 @@ function start() {
     button.onclick = () => {
       pressed = false; // a new page: its first choice is picked again
       actions[button.dataset.tv]();
+      // Back to the page, which also closes the menu.
+      setTimeout(settle, 100);
     };
   }
 
