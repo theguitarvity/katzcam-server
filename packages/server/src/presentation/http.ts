@@ -7,6 +7,7 @@ import { DEFAULT_USER, TALK_RATES } from '@katzcam/core';
 import type { Auth } from '../application/auth.ts';
 import type { Conversion } from '../application/conversion.ts';
 import type { Home } from '../application/home.ts';
+import type { Pairing } from '../application/pairing.ts';
 import type { Previews } from '../application/previews.ts';
 import type { Format, RecordingStore } from '../application/ports.ts';
 import type { Recorder } from '../application/recorder.ts';
@@ -23,6 +24,8 @@ const PAGES: Record<string, [file: string, type: string]> = {
   '/app.js': ['app.js', 'text/javascript'],
   '/theme.js': ['theme.js', 'text/javascript'],
   '/tv.js': ['tv.js', 'text/javascript'],
+  '/pair.js': ['pair.js', 'text/javascript'],
+  '/qr.js': ['qr.js', 'text/javascript'],
   '/people.js': ['people.js', 'text/javascript'],
   '/app.css': ['app.css', 'text/css'],
   '/logo.svg': ['logo.svg', 'image/svg+xml'],
@@ -45,6 +48,7 @@ export type HttpOptions = {
   recordings: RecordingStore;
   previews: Previews;
   conversion: Conversion;
+  pairing: Pairing;
   onOwnPasswordChange?: (user: User) => void;
 };
 
@@ -127,7 +131,9 @@ export function createHandler(options: HttpOptions) {
       return send(res, 204);
     }
     if (!action && req.method === 'PATCH') {
-      home.setRecording(user, id, (await readJson(req)).record);
+      const { name, record } = await readJson(req);
+      if (name !== undefined) home.renameCamera(user, id, name);
+      if (record !== undefined || name === undefined) home.setRecording(user, id, record);
       return send(res, 204);
     }
     if ((action === 'video' || action === 'audio') && req.method === 'GET') {
@@ -179,12 +185,27 @@ export function createHandler(options: HttpOptions) {
     res.end(`${JSON.stringify({ done: true })}\n`);
   }
 
+  /** A name for the screen that is asking, so the person can recognise it. */
+  const deviceOf = (req: IncomingMessage) => {
+    const agent = req.headers['user-agent'] ?? '';
+    const kind = /Web0S|SmartTV/i.test(agent) ? 'TV' : /iPhone|iPad|Android/.test(agent) ? 'Celular' : 'Navegador';
+    return `${kind} em ${req.socket.remoteAddress ?? 'endereço desconhecido'}`;
+  };
+
   async function api(req: IncomingMessage, res: ServerResponse, url: URL, token: string | undefined) {
     const path = url.pathname;
     const route = `${req.method} ${path}`;
     if (route === 'POST /api/login') {
       const { username, password } = await readJson(req);
       res.setHeader('set-cookie', cookie(auth.login(username, password), SESSION_SECONDS, options.secureCookies));
+      return send(res, 204);
+    }
+    // A screen asking to be signed in has no session yet.
+    if (route === 'POST /api/pair') return send(res, 201, options.pairing.start(deviceOf(req)));
+    if (route === 'POST /api/pair/collect') {
+      const session = options.pairing.collect((await readJson(req)).secret);
+      if (!session) return send(res, 202, { waiting: true });
+      res.setHeader('set-cookie', cookie(session, SESSION_SECONDS, options.secureCookies));
       return send(res, 204);
     }
     // Signing out, saying who you are and changing the password are all that a
@@ -206,6 +227,9 @@ export function createHandler(options: HttpOptions) {
       return send(res, 204);
     }
     const user = auth.readyUserOf(token);
+    const pair = /^\/api\/pair\/([\w-]+)$/.exec(path);
+    if (pair && req.method === 'GET') return send(res, 200, options.pairing.describe(pair[1]));
+    if (pair && req.method === 'POST') return (options.pairing.approve(user, pair[1]), send(res, 204));
     if (route === 'GET /api/cameras') return send(res, 200, home.listCameras(user));
     if (route === 'POST /api/cameras') return send(res, 201, home.addCamera(user, await readJson(req)));
     if (route === 'POST /api/discover') return discoveryRoute(res, user);

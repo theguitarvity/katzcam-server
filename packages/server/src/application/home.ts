@@ -1,6 +1,6 @@
 // Use cases over cameras, people and groups. Every one checks who is asking.
 import { allows, permissionsFor, validGroupName, validPassword, validUsername, type Action, type Group, type Permissions, type User } from '../domain/access.ts';
-import { newCamera, type Camera } from '../domain/camera.ts';
+import { newCamera, validCameraName, type Camera } from '../domain/camera.ts';
 import { DomainError } from '../domain/errors.ts';
 import type { Auth } from './auth.ts';
 import type { Ids, PasswordHasher, Repositories } from './ports.ts';
@@ -85,6 +85,13 @@ export function createHome(
     },
 
     requireAdmin,
+
+    renameCamera(actor: User, id: string, name: unknown): void {
+      requireAdmin(actor);
+      const camera = cameras.list().find(c => c.id === id);
+      if (!camera) throw new DomainError('not-found', 'câmera não encontrada');
+      cameras.save({ ...camera, name: validCameraName(name) });
+    },
 
     listUsers(actor: User): UserView[] {
       requireAdmin(actor);

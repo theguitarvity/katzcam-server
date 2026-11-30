@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 
 import type { Ids, PasswordHasher } from '../application/ports.ts';
 
@@ -19,4 +19,5 @@ export const scryptHasher: PasswordHasher = {
 export const randomIds: Ids = {
   id: () => randomUUID(),
   token: () => randomBytes(24).toString('base64url'),
+  digest: value => createHash('sha256').update(value).digest('hex'),
 };

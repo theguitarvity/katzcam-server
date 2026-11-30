@@ -197,3 +197,36 @@ html.tv [data-view="live"] .tv-hint.show { opacity: 1; }
 html.tv [data-view="live"] #status { position: fixed; z-index: 26; left: 3vw; top: 3vh; }
 html.tv [data-view="live"] .box-body > .row { display: contents; }
 html.tv [data-view="live"] .box-body > .row > button { display: none; }
+
+/* ---------- sign in with the phone ---------- */
+.pair { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.pair canvas { width: min(240px, 100%); height: auto; max-height: none; border-radius: 10px; background: #fff; }
+.pair p { margin: 0; }
+.pair strong { font-size: 1.4rem; letter-spacing: .12em; color: var(--accent); }
+html.tv .login { margin-top: 3vh; max-width: 420px; }
+/* a television is wide and short: the code goes beside the fields */
+html.tv .login:has(.pair:not([hidden])) { max-width: 860px; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 32px; }
+html.tv .login:has(.pair:not([hidden])) > * { grid-column: 1; }
+html.tv .login:has(.pair:not([hidden])) > .pair { grid-column: 2; grid-row: 1 / span 7; }
+html.tv .login .logo-big { display: none; }
+html.tv .pair canvas { width: 34vh; }
+html.tv #pair-close { display: none; }
+
+/* ---------- TV menu ---------- */
+#tv-menu { display: none; }
+#rename-form input { min-width: 14ch; }
+html.tv #tv-menu { display: flex; flex-direction: column; gap: 8px; position: fixed; top: 0; bottom: 0; left: 0; width: 21vw; padding: 4vh 1.2vw; background: var(--panel); border-right: 1px solid var(--border); }
+html.tv #tv-menu .brand { margin-bottom: 3vh; font-size: 1.3rem; }
+html.tv #tv-menu .brand img { width: 44px; height: 44px; }
+html.tv #tv-menu button { display: flex; justify-content: flex-start; min-height: 48px; border: 0; background: none; font-size: .95rem; }
+html.tv #tv-menu button:focus { outline: 4px solid var(--accent); outline-offset: 0; background: var(--accent-soft); }
+html.tv #tv-menu .tv-end { margin-top: auto; display: grid; gap: 8px; }
+html.tv main { margin-left: 21vw; padding: 4vh 2.5vw; }
+html.tv .grid { grid-template-columns: repeat(auto-fill, minmax(max(320px, 33vw), 1fr)); }
+html.tv .tv-panel { max-width: 640px; }
+html.tv .tv-panel button { min-height: 52px; justify-content: flex-start; }
+html.tv .tv-panel input { flex: 1; min-height: 52px; }
+html.tv .tv-panel button:focus, html.tv .tv-panel input:focus { outline: 4px solid var(--accent); outline-offset: 2px; }
+/* watching: no menu */
+html.tv .shell:has([data-view="live"]:not([hidden])) #tv-menu { display: none; }
+html.tv .shell:has([data-view="live"]:not([hidden])) main { margin-left: 0; }

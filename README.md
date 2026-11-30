@@ -44,6 +44,15 @@ once; later renewals are picked up by themselves. Access by address keeps
 working with the self-signed certificate. A public certificate lists the name in
 public logs.
 
+## Sign in with the phone
+
+The sign-in page can show a QR code (a television shows it at once). The phone's
+camera opens it in the KatzCam app, which shows the same four digits and asks for
+approval; the screen then signs in as the person who approved. A code lasts two
+minutes and works once. The server needs a certificate the phone trusts.
+
+Sessions last 30 days and survive a restart; only their digests are stored.
+
 ## On a television
 
 Open the address with `?tv` (what a television app should load): cameras only,
@@ -51,6 +60,10 @@ driven by the remote. On the list, arrows choose and OK (or its number) opens.
 While watching, left and right (or CH) change camera, up and down change lens,
 the red button toggles sound and Back returns; OK starts moving, where arrows
 move one step until OK or Back.
+
+On the television a side menu has refresh, renaming, settings (theme, opening the
+last camera, the button legend), signing out and closing the app. Administrators
+can rename a camera there, or beside its title in the normal page.
 
 ## Browsers without H.265
 

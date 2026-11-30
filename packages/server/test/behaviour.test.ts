@@ -51,6 +51,8 @@ test('serves the page and protects the API', async () => {
   assert.match(await (await fetch(base)).text(), /KatzCam/);
   assert.equal((await fetch(`${base}/theme.js`)).status, 200);
   assert.equal((await fetch(`${base}/tv.js`)).status, 200);
+  assert.equal((await fetch(`${base}/pair.js`)).status, 200);
+  assert.equal((await fetch(`${base}/qr.js`)).status, 200);
   assert.equal((await fetch(`${base}/?tv`)).status, 200);
   assert.equal((await fetch(`${base}/api/cameras`)).status, 401);
   assert.equal((await login('wrong')).status, 401);
@@ -127,6 +129,11 @@ test('recordings are turned on and seen by an administrator only', async () => {
   assert.equal((await call(`/api/cameras/${camera}/recordings`, 'GET', {})).status, 401);
 
   assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, { record: 'yes' })).status, 400);
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', joana, { name: 'Minha' })).status, 403);
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, { name: '   ' })).status, 400);
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, {})).status, 400);
+  assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, { name: 'Portão' })).status, 204);
+  assert.ok((await (await call('/api/cameras', 'GET', joana)).text()).includes('"name":"Portão"'));
   assert.equal((await call(`/api/cameras/${camera}`, 'PATCH', admin, { record: true })).status, 204);
   assert.ok((await (await call('/api/cameras', 'GET', admin)).text()).includes('"record":true'));
   assert.deepEqual(await (await call(`/api/cameras/${camera}/recordings`, 'GET', admin)).json(), []);
@@ -166,4 +173,29 @@ test('a temporary password only allows choosing a new one', async () => {
   } finally {
     other.kill();
   }
+});
+
+test('a session survives a restart, and a screen is signed in from a phone', async () => {
+  const restart = async () => {
+    server.kill();
+    await new Promise(resolve => server.once('exit', resolve));
+    server = spawn(process.execPath, [entry], { env: { ...process.env, KATZCAM_DATA: data, KATZCAM_PORT: String(port), KATZCAM_PASSWORD: '', KATZCAM_HOST: '' } });
+    await new Promise(resolve => server.stdout!.once('data', resolve));
+  };
+  const call = (route: string, method: string, cookie = '', body?: unknown) =>
+    fetch(`${base}${route}`, { method, headers: { cookie }, body: body ? JSON.stringify(body) : undefined });
+  const phone = (await login(password())).cookie;
+  await restart();
+  assert.equal((await call('/api/me', 'GET', phone)).status, 200);
+
+  const asked = (await (await call('/api/pair', 'POST')).json()) as { code: string; secret: string; check: string };
+  assert.equal((await call('/api/pair/collect', 'POST', '', { secret: asked.secret })).status, 202);
+  assert.equal((await call(`/api/pair/${asked.code}`, 'POST')).status, 401, 'approval needs a session');
+  assert.equal(((await (await call(`/api/pair/${asked.code}`, 'GET', phone)).json()) as { check: string }).check, asked.check);
+  assert.equal((await call(`/api/pair/${asked.code}`, 'POST', phone)).status, 204);
+  const collected = await call('/api/pair/collect', 'POST', '', { secret: asked.secret });
+  assert.equal(collected.status, 204);
+  const screen = collected.headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await call('/api/cameras', 'GET', screen)).status, 200);
+  assert.equal((await call('/api/pair/collect', 'POST', '', { secret: asked.secret })).status, 404);
 });

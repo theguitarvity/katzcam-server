@@ -3,7 +3,10 @@ export const DEFAULT_PORT = 8080;
 export const LOOPBACK = '127.0.0.1';
 export const ADMIN_USERNAME = 'admin';
 export const SESSION_COOKIE = 'katzcam';
-export const SESSION_SECONDS = 7 * 24 * 60 * 60;
+export const SESSION_SECONDS = 30 * 24 * 60 * 60;
+/** How long a code shown on a screen can be approved from a phone. */
+export const PAIRING_MS = 2 * 60_000;
+export const MAX_PENDING_PAIRINGS = 20;
 export const LOGIN_ATTEMPTS = 8;
 export const LOGIN_WINDOW_MS = 60_000;
 export const MIN_PASSWORD_LENGTH = 8;

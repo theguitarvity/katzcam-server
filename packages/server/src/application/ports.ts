@@ -10,9 +10,11 @@ export type Repository<T extends { id: string }> = {
   remove(id: string): void;
 };
 
-export type Repositories = { cameras: Repository<Camera>; users: Repository<User>; groups: Repository<Group> };
+/** A signed-in browser or app. `id` is the digest of its token: the file alone signs nobody in. */
+export type Session = { id: string; userId: string; expires: number };
+export type Repositories = { cameras: Repository<Camera>; users: Repository<User>; groups: Repository<Group>; sessions: Repository<Session> };
 export type PasswordHasher = { hash(password: string): string; verify(password: string, hash: string): boolean };
-export type Ids = { id(): string; token(): string };
+export type Ids = { id(): string; token(): string; digest(value: string): string };
 export type Clock = () => number;
 
 export type SegmentWriter = { write(chunk: Uint8Array): void; close(): void };

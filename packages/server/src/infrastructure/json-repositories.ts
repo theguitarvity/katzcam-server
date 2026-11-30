@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { Ids, PasswordHasher, Repositories, Repository } from '../application/ports.ts';
+import type { Ids, PasswordHasher, Repositories, Repository, Session } from '../application/ports.ts';
 import { ADMIN_USERNAME } from '../constants.ts';
 import type { Group, User } from '../domain/access.ts';
 import type { Camera } from '../domain/camera.ts';
@@ -43,6 +43,7 @@ export function openRepositories(directory: string): Repositories {
     cameras: repository<Camera>(path.join(directory, 'cameras.json')),
     users: repository<User>(path.join(directory, 'users.json')),
     groups: repository<Group>(path.join(directory, 'groups.json')),
+    sessions: repository<Session>(path.join(directory, 'sessions.json')),
   };
 }
 

@@ -13,5 +13,7 @@ export function resetPassword(repositories: Repositories, hasher: PasswordHasher
   const existing = repositories.users.list().find(user => user.username === username);
   const user: User = existing ?? { id: ids.id(), username, passwordHash: '', role: 'admin', groupIds: [] };
   repositories.users.save({ ...user, passwordHash: hasher.hash(password), mustChangePassword: true });
+  // Whoever was signed in with the old password is not any more.
+  for (const session of repositories.sessions.list()) if (session.userId === user.id) repositories.sessions.remove(session.id);
   return { password, created: !existing };
 }

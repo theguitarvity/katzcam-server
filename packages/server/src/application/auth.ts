@@ -1,16 +1,30 @@
-// Login with rate limiting, and in-memory sessions.
+// Login with rate limiting, and sessions that outlive a restart.
 import { ADMIN_USERNAME, LOGIN_ATTEMPTS, LOGIN_WINDOW_MS, SESSION_SECONDS } from '../constants.ts';
 import type { User } from '../domain/access.ts';
 import { DomainError } from '../domain/errors.ts';
 import type { Clock, Ids, PasswordHasher, Repositories } from './ports.ts';
 
 export function createAuth(repositories: Repositories, hasher: PasswordHasher, ids: Ids, now: Clock = Date.now) {
-  const sessions = new Map<string, { userId: string; expires: number }>();
+  const { sessions } = repositories;
   let failures: number[] = [];
   // Verified even for unknown users, so timing does not tell which names exist.
   const decoy = hasher.hash(ids.token());
 
+  const find = (token: string) => {
+    const id = ids.digest(token);
+    return sessions.list().find(session => session.id === id);
+  };
+  /** A new session for someone already identified. */
+  const open = (userId: string): string => {
+    for (const session of sessions.list()) if (session.expires <= now()) sessions.remove(session.id);
+    const token = ids.token();
+    sessions.save({ id: ids.digest(token), userId, expires: now() + SESSION_SECONDS * 1000 });
+    return token;
+  };
+
   return {
+    open,
+
     login(username: unknown, password: unknown): string {
       failures = failures.filter(time => time > now() - LOGIN_WINDOW_MS);
       if (failures.length >= LOGIN_ATTEMPTS) throw new DomainError('too-many', 'muitas tentativas; espere um minuto');
@@ -21,14 +35,12 @@ export function createAuth(repositories: Repositories, hasher: PasswordHasher, i
         failures.push(now());
         throw new DomainError('unauthenticated', 'usuário ou senha incorretos');
       }
-      const token = ids.token();
-      sessions.set(token, { userId: user.id, expires: now() + SESSION_SECONDS * 1000 });
-      return token;
+      return open(user.id);
     },
 
     /** The user behind a session, read fresh so that role and groups are current. */
     userOf(token: string | undefined): User {
-      const session = token ? sessions.get(token) : undefined;
+      const session = token ? find(token) : undefined;
       const user = session && session.expires > now() ? repositories.users.list().find(u => u.id === session.userId) : undefined;
       if (!user) throw new DomainError('unauthenticated', 'entre novamente');
       return user;
@@ -42,11 +54,11 @@ export function createAuth(repositories: Repositories, hasher: PasswordHasher, i
     },
 
     logout(token: string | undefined): void {
-      if (token) sessions.delete(token);
+      if (token) sessions.remove(ids.digest(token));
     },
 
     revoke(userId: string): void {
-      for (const [token, session] of sessions) if (session.userId === userId) sessions.delete(token);
+      for (const session of sessions.list()) if (session.userId === userId) sessions.remove(session.id);
     },
   };
 }

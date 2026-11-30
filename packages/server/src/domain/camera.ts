@@ -9,6 +9,13 @@ export type Camera = { id: string; name: string; host: string; user: string; pas
 export const isPrivateHost = (host: string): boolean =>
   /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})$/.test(host);
 
+/** A name for people: not empty, and short enough for a card. */
+export function validCameraName(value: unknown): string {
+  const name = String(value ?? '').trim().slice(0, MAX_NAME_LENGTH);
+  if (!name) throw new DomainError('invalid', 'informe um nome para a câmera');
+  return name;
+}
+
 export function newCamera(id: string, input: Record<string, unknown>): Camera {
   const host = String(input.host ?? '');
   const password = String(input.password ?? '');

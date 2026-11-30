@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createAuth } from './application/auth.ts';
 import { createConversion } from './application/conversion.ts';
 import { createHome } from './application/home.ts';
+import { createPairing } from './application/pairing.ts';
 import { createPreviews } from './application/previews.ts';
 import { createRecorder } from './application/recorder.ts';
 import { ADMIN_USERNAME, DEFAULT_PORT, DEFAULT_RECORD_DAYS, DEFAULT_RECORD_GB, LOOPBACK, RECORDER_TICK_MS } from './constants.ts';
@@ -65,6 +66,7 @@ const handler = createHandler({
   recordings,
   previews: createPreviews(cameraProbe),
   conversion,
+  pairing: createPairing(auth, randomIds),
   onOwnPasswordChange: user => user.username === ADMIN_USERNAME && forgetInitialPassword(data),
 });
 

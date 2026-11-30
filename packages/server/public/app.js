@@ -73,8 +73,8 @@ addEventListener('keydown', event => event.key === 'Escape' && menu(false));
 matchMedia('(min-width: 901px)').addEventListener('change', () => menu(false));
 
 /* ---------- navigation ---------- */
-const TITLES = { cameras: 'Câmeras', live: 'Ao vivo', people: 'Pessoas e grupos', connect: 'Conectar câmera', security: 'Segurança' };
-function show(view) {
+const TITLES = { 'tv-rename': 'Renomear', 'tv-settings': 'Configurações', cameras: 'Câmeras', live: 'Ao vivo', people: 'Pessoas e grupos', connect: 'Conectar câmera', security: 'Segurança' };
+export function show(view) {
   menu(false);
   $('page-title').textContent = TITLES[view];
   scrollTo(0, 0);
@@ -222,6 +222,7 @@ function cameraCard(camera) {
     }
     frame.classList.remove('loading');
   };
+  node.dataset.id = camera.id;
   return { node, look };
 }
 
@@ -397,6 +398,7 @@ async function openLive(camera) {
   videoStatus('');
   const current = (live = { camera, abort: new AbortController(), decoder: null, waiting: true });
   $('live-name').textContent = camera.name;
+  editName(false);
   stackedPicture = false;
   lockMovement(camera);
   $('sound').hidden = !camera.capabilities.sound || !camera.permissions.listen;
@@ -536,6 +538,39 @@ $('record').onchange = async () => {
 $('history-day').onchange = () => live && loadHistory(live.camera);
 $('history-refresh').onclick = () => live && busy($('history-refresh'), () => loadHistory(live.camera));
 $('history-live').onclick = () => live && openLive(live.camera);
+
+/* ---------- the camera's name ---------- */
+export async function renameCamera(id, name) {
+  const reply = await api(`/api/cameras/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+  if (!reply.ok) throw new Error(await failure(reply));
+  // The list is drawn again with the new name the next time it is shown.
+  $('camera-list').replaceChildren();
+}
+function editName(editing) {
+  $('rename-form').hidden = !editing;
+  $('live-name').hidden = editing;
+  $('rename').hidden = editing || me?.role !== 'admin';
+  if (!editing) return;
+  const input = $('rename-form').elements.name;
+  input.value = live.camera.name;
+  input.focus();
+  input.select();
+}
+$('rename').onclick = () => live && editName(true);
+$('rename-cancel').onclick = () => editName(false);
+$('rename-form').onsubmit = event => {
+  event.preventDefault();
+  const camera = live?.camera;
+  const name = event.target.elements.name.value.trim();
+  if (!camera || !name) return;
+  busy(event.target.querySelector('.primary'), async () => {
+    await renameCamera(camera.id, name);
+    camera.name = name;
+    $('live-name').textContent = $('page-title').textContent = name;
+    editName(false);
+    toast('Nome salvo.');
+  });
+};
 
 /* Movement only where the camera supports it: on two-lens cameras one lens is fixed. */
 let stackedPicture = false;

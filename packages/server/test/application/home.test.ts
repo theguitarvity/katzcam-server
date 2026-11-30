@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createAuth } from '../../src/application/auth.ts';
 import { createHome } from '../../src/application/home.ts';
-import type { Ids, PasswordHasher, Repository } from '../../src/application/ports.ts';
+import type { Ids, PasswordHasher, Repository, Session } from '../../src/application/ports.ts';
 import { LOGIN_ATTEMPTS, LOGIN_WINDOW_MS, SESSION_SECONDS } from '../../src/constants.ts';
 import type { Group, User } from '../../src/domain/access.ts';
 import type { Camera } from '../../src/domain/camera.ts';
@@ -20,10 +20,10 @@ const capabilities = { videoPath: '/onvif2' as const, sound: true, ptz: null, ta
 
 function world() {
   let counter = 0;
-  const ids: Ids = { id: () => `id${++counter}`, token: () => `token${++counter}` };
+  const ids: Ids = { id: () => `id${++counter}`, token: () => `token${++counter}`, digest: value => `digest:${value}` };
   const clock = { now: 1_000 };
   const admin: User = { id: 'admin', username: 'admin', passwordHash: '#admin-password', role: 'admin', groupIds: [] };
-  const repositories = { cameras: memory<Camera>(), users: memory<User>([admin]), groups: memory<Group>() };
+  const repositories = { cameras: memory<Camera>(), users: memory<User>([admin]), groups: memory<Group>(), sessions: memory<Session>() };
   const auth = createAuth(repositories, hasher, ids, () => clock.now);
   let changes = 0;
   const home = createHome(repositories, auth, hasher, ids, () => changes++);

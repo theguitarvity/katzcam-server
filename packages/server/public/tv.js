@@ -3,7 +3,7 @@
 //   watching:     left/right (or CH) other camera, up/down other lens,
 //                 OK starts moving the camera, red sound, Back returns
 //   moving:       arrows move one step, OK or Back stops moving
-import { otherCamera, step } from './app.js';
+import { api, busy, el, otherCamera, renameCamera, show, step, toast } from './app.js';
 
 const $ = id => document.getElementById(id);
 const KEYS = {
@@ -12,6 +12,21 @@ const KEYS = {
   403: 'sound', 404: 'move', 405: 'lens', // red, green, yellow
 };
 const HINT_MS = 6000;
+/** What this television prefers; storage may be missing. */
+const prefer = {
+  get(name, fallback) {
+    try {
+      return localStorage.getItem(`katzcam.tv.${name}`) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(name, value) {
+    try {
+      localStorage.setItem(`katzcam.tv.${name}`, value);
+    } catch {}
+  },
+};
 
 if (new URLSearchParams(location.search).has('tv')) start();
 
@@ -20,14 +35,15 @@ function start() {
   const hint = document.querySelector('.tv-hint');
   const visible = node => node.getClientRects().length > 0;
   const watching = () => !document.querySelector('[data-view="live"]').hidden && !$('app').hidden;
+  const IN_APP = '#tv-menu button, main section:not([hidden]) .card.camera, main section:not([hidden]) .tv-panel button, main section:not([hidden]) .tv-panel input';
   const choices = () =>
-    [...document.querySelectorAll($('app').hidden ? '.login:not([hidden]) input, .login:not([hidden]) button, .theme-corner' : '[data-view="cameras"] .card.camera')].filter(visible);
+    [...document.querySelectorAll($('app').hidden ? '.login:not([hidden]) input, .login:not([hidden]) button, .theme-corner' : IN_APP)].filter(visible);
 
   let moving = false;
   let fading = null;
   const say = text => {
     hint.textContent = text;
-    hint.classList.add('show');
+    hint.classList.toggle('show', moving || prefer.get('hint', 'yes') === 'yes');
     clearTimeout(fading);
     // While moving, the reminder stays: the arrows mean something else.
     if (!moving) fading = setTimeout(() => hint.classList.remove('show'), HINT_MS);
@@ -41,6 +57,7 @@ function start() {
 
   // Something is always chosen, or the arrows would have nowhere to start.
   let wasWatching = false;
+  let pressed = false;
   const settle = () => {
     if (watching()) {
       if (!wasWatching) {
@@ -51,10 +68,81 @@ function start() {
       return;
     }
     wasWatching = moving = false;
-    // never the theme button by itself: the sign-in fields may still be coming
-    const list = choices().filter(node => !node.classList.contains('theme-corner'));
-    if (list.length && !choices().includes(document.activeElement)) list[0].focus();
+    // never the theme button by itself: the sign-in fields may still be coming;
+    // in the app a camera or a field comes before the menu
+    const all = choices().filter(node => !node.classList.contains('theme-corner'));
+    const list = [...all.filter(node => !node.closest('#tv-menu')), ...($('app').hidden ? [] : all)];
+    // The cameras arrive after the menu: until a key is pressed, move on to them.
+    const waiting = !pressed && document.activeElement?.closest('#tv-menu') && list[0] && !list[0].closest('#tv-menu');
+    if (list.length && (waiting || !choices().includes(document.activeElement))) list[0].focus();
+    openLast();
   };
+  // Straight to the camera watched last, once per start of the app.
+  let restored = false;
+  function openLast() {
+    if (restored || prefer.get('last', 'no') !== 'yes') return;
+    const card = document.querySelector(`.card.camera[data-id="${CSS.escape(prefer.get('camera', ''))}"]`);
+    if (!card) return;
+    restored = true;
+    card.click();
+  }
+  document.addEventListener('click', event => {
+    const card = event.target.closest?.('.card.camera');
+    if (card) prefer.set('camera', card.dataset.id);
+  });
+
+  /* ---------- the menu and its pages ---------- */
+  const toggles = [
+    ['tv-set-last', 'last', 'no', 'Abrir direto na última câmera'],
+    ['tv-set-hint', 'hint', 'yes', 'Mostrar a legenda dos botões'],
+  ];
+  const label = () => {
+    for (const [id, name, fallback, text] of toggles) $(id).querySelector('span').textContent = `${text}: ${prefer.get(name, fallback) === 'yes' ? 'sim' : 'não'}`;
+  };
+  for (const [id, name, fallback] of toggles) {
+    $(id).onclick = () => {
+      prefer.set(name, prefer.get(name, fallback) === 'yes' ? 'no' : 'yes');
+      label();
+    };
+  }
+  async function names() {
+    const reply = await api('/api/cameras');
+    if (!reply.ok) return toast('Não foi possível listar as câmeras.', true);
+    const rows = (await reply.json()).map(camera => {
+      const input = el('input', { value: camera.name, maxLength: 60, required: true, ariaLabel: `Nome de ${camera.name}` });
+      const save = el('button', { className: 'primary' }, 'Salvar');
+      const row = el('form', { className: 'row' }, input, save);
+      row.onsubmit = event => {
+        event.preventDefault();
+        busy(save, async () => {
+          await renameCamera(camera.id, input.value.trim());
+          toast('Nome salvo.');
+        });
+      };
+      return row;
+    });
+    $('tv-names').replaceChildren(...rows);
+    rows[0]?.querySelector('input').focus();
+  }
+  const actions = {
+    cameras: () => show('cameras'),
+    refresh: () => (show('cameras'), $('cameras-refresh').click()),
+    'tv-rename': () => (show('tv-rename'), names()),
+    'tv-settings': () => {
+      label();
+      $('tv-about').textContent = `Conectado como ${$('me-name').textContent} em ${location.host}`;
+      show('tv-settings');
+    },
+    logout: () => $('logout').click(),
+    quit: () => window.close(),
+  };
+  for (const button of document.querySelectorAll('[data-tv]')) {
+    button.onclick = () => {
+      pressed = false; // a new page: its first choice is picked again
+      actions[button.dataset.tv]();
+    };
+  }
+
   new MutationObserver(settle).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
   settle();
 
@@ -76,7 +164,11 @@ function start() {
       .filter(({ at }) => (at[axis] - here[axis]) * sign > 4)
       .map(({ node, at }) => ({ node, cost: Math.abs(at[axis] - here[axis]) + 3 * Math.abs(at[other] - here[other]) }))
       .sort((a, b) => a.cost - b.cost)[0];
-    const next = ahead?.node ?? list[(list.indexOf(from) + sign + list.length) % list.length];
+    // Past the last one of a row goes on to the next; the menu stays put sideways.
+    if (!ahead && from.closest('#tv-menu') && axis === 'x') return;
+    // Wrapping stays on the same side: cards among cards, the menu among its entries.
+    const same = list.filter(node => !node.closest('#tv-menu') === !from.closest('#tv-menu'));
+    const next = ahead?.node ?? same[(same.indexOf(from) + sign + same.length) % same.length];
     next.focus();
     next.scrollIntoView({ block: 'nearest' });
   }
@@ -123,6 +215,7 @@ function start() {
   }
 
   addEventListener('keydown', event => {
+    pressed = true;
     const number = event.keyCode >= 49 && event.keyCode <= 57 ? event.keyCode - 48 : 0;
     const typing = document.activeElement?.tagName === 'INPUT';
     if (number && !typing && !$('app').hidden) {
