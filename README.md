@@ -34,6 +34,16 @@ On the first start an `admin` account is created; its password is in
 `data/`, unencrypted, readable only by the server's user: protect that machine,
 and never expose the server to the internet.
 
+## A certificate for a name
+
+Some browsers, LG webOS TVs among them, refuse the self-signed certificate. Give
+the server a name that resolves to its address on your network, get a
+certificate for it (a DNS challenge needs no open port), and put `name`,
+`cert.pem` and `key.pem` in a `tls` folder inside the data directory. Restart
+once; later renewals are picked up by themselves. Access by address keeps
+working with the self-signed certificate. A public certificate lists the name in
+public logs.
+
 ## Browsers without H.265
 
 The cameras send H.265, which several browsers (many on Linux) cannot decode.

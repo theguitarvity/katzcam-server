@@ -18,7 +18,7 @@ import { ensureAdmin, forgetInitialPassword, openRepositories } from './infrastr
 import { ffmpegTranscoder } from './infrastructure/ffmpeg.ts';
 import { createRecordingStore } from './infrastructure/recording-store.ts';
 import { randomIds, scryptHasher } from './infrastructure/security.ts';
-import { certificate } from './tls.ts';
+import { certificate, namedCertificate } from './tls.ts';
 import { createHandler } from './presentation/http.ts';
 
 const host = process.env.KATZCAM_HOST || LOOPBACK;
@@ -53,8 +53,10 @@ const home = createHome(
   },
 );
 
+const named = localOnly ? null : namedCertificate(data);
+
 const handler = createHandler({
-  allowedHosts: [`${host}:${port}`, ...(localOnly ? [`localhost:${port}`] : [])],
+  allowedHosts: [`${host}:${port}`, ...(localOnly ? [`localhost:${port}`] : []), ...(named ? [`${named.name}:${port}`] : [])],
   secureCookies: !localOnly,
   auth,
   home,
@@ -66,9 +68,10 @@ const handler = createHandler({
   onOwnPasswordChange: user => user.username === ADMIN_USERNAME && forgetInitialPassword(data),
 });
 
-const server = localOnly ? http.createServer(handler) : https.createServer(certificate(data, host), handler);
+const server = localOnly ? http.createServer(handler) : https.createServer({ ...certificate(data, host), ...(named ? { SNICallback: named.sni } : {}) }, handler);
 server.listen(port, host, () => {
   console.log(`KatzCam: ${localOnly ? 'http' : 'https'}://${host}:${port}`);
+  if (named) console.log(`KatzCam: https://${named.name}:${port}`);
   if (initialPasswordFile) console.log(`first access: user "${ADMIN_USERNAME}", password in ${initialPasswordFile}`);
   recorder.sync();
   setInterval(() => recorder.tick(), RECORDER_TICK_MS);
