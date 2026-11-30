@@ -155,6 +155,15 @@ $('change-password').onclick = async () => {
 };
 
 /* ---------- cameras ---------- */
+let listed = []; // the cameras on the list, in its order
+
+/** Opens the camera before or after the one being watched; false if there is no other. */
+export function otherCamera(delta) {
+  const at = listed.findIndex(camera => camera.id === live?.camera.id);
+  if (at < 0 || listed.length < 2) return false;
+  openLive(listed[(at + delta + listed.length) % listed.length]);
+  return true;
+}
 const hhmm = time => new Date(time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 async function loadCameras(again = false) {
@@ -162,6 +171,7 @@ async function loadCameras(again = false) {
   const reply = await api('/api/cameras');
   if (!reply.ok) return toast('Não foi possível listar as câmeras.', true);
   const cameras = await reply.json();
+  listed = cameras;
   const cards = cameras.map(camera => cameraCard(camera));
   $('camera-list').replaceChildren(
     ...cards.map(card => card.node),

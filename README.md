@@ -47,8 +47,10 @@ public logs.
 ## On a television
 
 Open the address with `?tv` (what a television app should load): cameras only,
-driven by the remote. Arrows choose a camera and OK opens it; while watching,
-arrows move it one step, OK changes lens and Back returns.
+driven by the remote. On the list, arrows choose and OK (or its number) opens.
+While watching, left and right (or CH) change camera, up and down change lens,
+the red button toggles sound and Back returns; OK starts moving, where arrows
+move one step until OK or Back.
 
 ## Browsers without H.265
 

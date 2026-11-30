@@ -180,7 +180,8 @@ html.tv body { font-size: 1rem; }
 html.tv .shell { display: block; }
 html.tv .side, html.tv .topbar, html.tv #scrim, html.tv #cameras-refresh, html.tv .card.add { display: none; }
 html.tv main { padding: 3vh 4vw; }
-html.tv .grid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 24px; }
+html.tv .grid { grid-template-columns: repeat(auto-fill, minmax(max(360px, 42vw), 1fr)); gap: 2vw; }
+html.tv .card.camera .card-info { font-size: 1.1rem; }
 html.tv .card.camera:focus-visible, html.tv .card.camera:focus { outline: 5px solid var(--accent); outline-offset: 3px; transform: scale(1.02); }
 html.tv input:focus, html.tv .login button:focus, html.tv .theme-corner:focus { outline: 4px solid var(--accent); outline-offset: 2px; }
 /* watching: the picture takes the whole screen */
@@ -191,8 +192,8 @@ html.tv [data-view="live"] canvas { width: 100vw; height: 100vh; max-height: non
 html.tv [data-view="live"] .box { overflow: visible; border: 0; }
 html.tv [data-view="live"] .box-body { padding: 0; }
 html.tv [data-view="live"] #lenses { position: fixed; z-index: 26; left: 3vw; bottom: 3vh; }
-html.tv [data-view="live"] .tv-hint { display: block; position: absolute; right: 3vw; bottom: 3vh; margin: 0; padding: 8px 14px; border-radius: 999px; background: #000a; color: #fff; font-size: .8rem; animation: fade-away 1s 6s forwards; }
+html.tv [data-view="live"] .tv-hint { display: block; position: absolute; right: 3vw; bottom: 3vh; max-width: 70vw; margin: 0; padding: 10px 18px; border-radius: 14px; background: #000b; color: #fff; font-size: .85rem; opacity: 0; transition: opacity .4s; }
+html.tv [data-view="live"] .tv-hint.show { opacity: 1; }
 html.tv [data-view="live"] #status { position: fixed; z-index: 26; left: 3vw; top: 3vh; }
 html.tv [data-view="live"] .box-body > .row { display: contents; }
 html.tv [data-view="live"] .box-body > .row > button { display: none; }
-@keyframes fade-away { to { opacity: 0; visibility: hidden; } }
