@@ -1,6 +1,8 @@
 :root { --bg: #101012; --panel: #1a1a1e; --panel-alt: #25252b; --border: #2f2f37; --text: #f5f4f1; --muted: #a5a29b;
   --accent: #f2a93b; --accent-soft: rgba(242,169,59,.16); --on-accent: #1d1300; --error: #ff8f85; --ok: #7ddc9f; --warn: #f5c451; color-scheme: dark; }
-@media (prefers-color-scheme: light) { :root { --bg: #faf8f4; --panel: #fff; --panel-alt: #f2eee6; --border: #e6e0d4; --text: #26231d;
+:root[data-theme="light"] { --bg: #faf8f4; --panel: #fff; --panel-alt: #f2eee6; --border: #e6e0d4; --text: #26231d;
+  --muted: #6f6a5f; --accent: #c97a0a; --accent-soft: rgba(201,122,10,.12); --on-accent: #fff; --error: #b3261e; --ok: #1f7a47; --warn: #9a6200; color-scheme: light; }
+@media (prefers-color-scheme: light) { :root[data-theme="auto"] { --bg: #faf8f4; --panel: #fff; --panel-alt: #f2eee6; --border: #e6e0d4; --text: #26231d;
   --muted: #6f6a5f; --accent: #c97a0a; --accent-soft: rgba(201,122,10,.12); --on-accent: #fff; --error: #b3261e; --ok: #1f7a47; --warn: #9a6200; color-scheme: light; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -166,3 +168,7 @@ button.busy:has(> .icon)::before { margin-right: 0; }
 .me .who strong { display: block; font-size: .95rem; color: var(--text); }
 .me button { display: flex; justify-content: flex-start; justify-self: stretch; min-height: 38px; padding: 0 10px; border: 1px solid var(--border); background: var(--panel-alt); }
 @media (max-width: 900px) { .side h4 { display: flex; } }
+
+/* ---------- theme button on the sign-in screens ---------- */
+.theme-corner { position: fixed; right: 14px; top: 14px; display: inline-flex; align-items: center; gap: 8px; }
+.shell:not([hidden]) ~ .theme-corner, #app:not([hidden]) ~ .theme-corner { display: none; }

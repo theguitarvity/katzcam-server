@@ -49,6 +49,7 @@ const capabilities = { videoPath: '/onvif2', sound: true, ptz: { port: 5000, pro
 
 test('serves the page and protects the API', async () => {
   assert.match(await (await fetch(base)).text(), /KatzCam/);
+  assert.equal((await fetch(`${base}/theme.js`)).status, 200);
   assert.equal((await fetch(`${base}/api/cameras`)).status, 401);
   assert.equal((await login('wrong')).status, 401);
 });

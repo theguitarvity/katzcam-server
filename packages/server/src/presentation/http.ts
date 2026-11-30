@@ -8,7 +8,7 @@ import type { Auth } from '../application/auth.ts';
 import type { Conversion } from '../application/conversion.ts';
 import type { Home } from '../application/home.ts';
 import type { Previews } from '../application/previews.ts';
-import type { RecordingStore } from '../application/ports.ts';
+import type { Format, RecordingStore } from '../application/ports.ts';
 import type { Recorder } from '../application/recorder.ts';
 import { MAX_JSON_BYTES, SESSION_COOKIE, SESSION_SECONDS } from '../constants.ts';
 import type { User } from '../domain/access.ts';
@@ -21,13 +21,17 @@ const PUBLIC = new URL('../../public/', import.meta.url);
 const PAGES: Record<string, [file: string, type: string]> = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/theme.js': ['theme.js', 'text/javascript'],
   '/people.js': ['people.js', 'text/javascript'],
   '/app.css': ['app.css', 'text/css'],
   '/logo.svg': ['logo.svg', 'image/svg+xml'],
 };
 const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
 /** Asked for by browsers that cannot decode the cameras' H.265. */
-const wantsH264 = (url: URL) => url.searchParams.get('codec') === 'h264';
+const wanted = (url: URL): Format | null => {
+  const codec = url.searchParams.get('codec');
+  return codec === 'h264' || codec === 'jpeg' ? codec : null;
+};
 
 export type HttpOptions = {
   /** `host:port` values this server answers to; anything else is refused. */
@@ -83,14 +87,15 @@ export function createHandler(options: HttpOptions) {
     if (!start) return send(res, 200, options.recorder.list(camera.id).map(({ start, end, bytes }) => ({ start, end, bytes })));
     const bytes = options.recordings.read(camera.id, Number(start));
     if (!bytes) return send(res, 404);
-    if (!wantsH264(url)) {
+    const format = wanted(url);
+    if (!format) {
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
       for await (const chunk of bytes) res.write(chunk);
       return res.end();
     }
     const parts: Uint8Array[] = [];
     for await (const chunk of bytes) parts.push(chunk);
-    const converted = await options.conversion.segment(Buffer.concat(parts));
+    const converted = await options.conversion.segment(format, Buffer.concat(parts));
     res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' });
     for (const record of converted) res.write(record);
     res.end();
@@ -107,7 +112,8 @@ export function createHandler(options: HttpOptions) {
       ...(preview ? { 'x-taken-at': String(preview.takenAt) } : {}),
     });
     // A picture that cannot be converted is just no picture.
-    const data = preview && wantsH264(url) ? await options.conversion.keyframe(preview.data).catch(() => null) : preview?.data;
+    const format = wanted(url);
+    const data = preview && format ? await options.conversion.keyframe(format, preview.data).catch(() => null) : preview?.data;
     res.end(data ?? undefined);
   }
 
@@ -129,7 +135,7 @@ export function createHandler(options: HttpOptions) {
       res.flushHeaders();
       const sink = { backlog: () => res.writableLength, write: (chunk: Uint8Array) => void res.write(chunk), end: () => void res.end() };
       req.on('close', () => void gateway.stop(sink));
-      return gateway.relay(camera, action, user.id, sink, wantsH264(url));
+      return gateway.relay(camera, action, user.id, sink, wanted(url));
     }
     if (action === 'ptz' && req.method === 'POST') {
       const camera = home.cameraFor(user, id, 'move');

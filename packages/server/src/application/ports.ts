@@ -34,7 +34,9 @@ export type CameraProbe = {
   /** One clean keyframe, or null if none came in time. */
   keyframe(camera: Camera): Promise<Uint8Array | null>;
 };
-/** A running H.265 to H.264 conversion: Annex B in, one call per picture out. */
+/** What a browser that cannot decode H.265 is given instead. */
+export type Format = 'h264' | 'jpeg';
+/** A running conversion: H.265 Annex B in, one call per picture out. */
 export type Converter = {
   push(data: Uint8Array): void;
   /** True when input piles up faster than it is converted. */
@@ -45,4 +47,4 @@ export type Converter = {
   /** Rejects when the converter could not run at all. */
   done: Promise<void>;
 };
-export type Transcoder = { start(onPicture: (picture: Picture) => void): Converter };
+export type Transcoder = { start(format: Format, onPicture: (picture: Picture) => void): Converter };

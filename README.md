@@ -47,8 +47,9 @@ public logs.
 ## Browsers without H.265
 
 The cameras send H.265, which several browsers (many on Linux) cannot decode.
-For those the server converts to H.264 with `ffmpeg`, while they watch, play a
-recording or load a picture; at most three at once. Other browsers get the video
+For those the server converts with `ffmpeg` to H.264, or to one JPEG per picture
+when the browser's decoder fails (seen on an LG webOS TV), while they watch, play
+a recording or load a picture; at most three at once. Other browsers get the video
 untouched. The Docker image includes ffmpeg; without Docker install it, built
 with libx264, to have this.
 

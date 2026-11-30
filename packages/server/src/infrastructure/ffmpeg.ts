@@ -1,26 +1,30 @@
-// H.265 to H.264 through ffmpeg, pipe in and pipe out, tuned for little delay.
+// H.265 to H.264 or JPEG through ffmpeg, pipe in and pipe out, tuned for little delay.
 import { spawn } from 'node:child_process';
 
-import type { Transcoder } from '../application/ports.ts';
+import type { Format, Transcoder } from '../application/ports.ts';
 import { CONVERSION_BACKLOG, FFMPEG } from '../constants.ts';
 import { splitPictures } from '../domain/h264.ts';
+import { splitJpegs } from '../domain/jpeg.ts';
 
-const ARGUMENTS = [
+const INPUT = [
   '-hide_banner', '-loglevel', 'error',
   // one decoding thread: frame threading would hold pictures back
   // not `-fflags nobuffer`: it drops what was read while probing, and nothing comes out
   '-flags', 'low_delay', '-threads', '1', '-probesize', '32', '-analyzeduration', '0', '-f', 'hevc', '-i', 'pipe:0',
-  '-an', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
-  '-profile:v', 'baseline', '-pix_fmt', 'yuv420p', '-g', '30', '-x264-params', 'aud=1:repeat-headers=1',
-  '-f', 'h264', '-flush_packets', '1', 'pipe:1',
+  '-an', '-fps_mode', 'passthrough',
 ];
+const OUTPUT: Record<Format, string[]> = {
+  h264: ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-profile:v', 'baseline', '-pix_fmt', 'yuv420p', '-g', '30',
+    '-x264-params', 'aud=1:repeat-headers=1', '-f', 'h264'],
+  jpeg: ['-c:v', 'mjpeg', '-q:v', '5', '-pix_fmt', 'yuvj420p', '-f', 'mjpeg'],
+};
 
 export const ffmpegTranscoder = (log: (line: string) => void = console.log, command = FFMPEG): Transcoder => ({
-  start(onPicture) {
-    const child = spawn(command, ARGUMENTS, { stdio: ['pipe', 'pipe', 'pipe'] });
+  start(format, onPicture) {
+    const child = spawn(command, [...INPUT, ...OUTPUT[format], '-flush_packets', '1', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
     let waiting: Uint8Array = new Uint8Array(0);
     const emit = (last: boolean) => {
-      const { pictures, rest } = splitPictures(waiting, last);
+      const { pictures, rest } = format === 'jpeg' ? splitJpegs(waiting) : splitPictures(waiting, last);
       waiting = rest;
       pictures.forEach(onPicture);
     };

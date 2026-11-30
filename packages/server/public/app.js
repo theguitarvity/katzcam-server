@@ -189,16 +189,18 @@ function cameraCard(camera) {
   const look = async again => {
     frame.classList.add('loading');
     try {
-      const codec = await pickCodec();
-      const query = new URLSearchParams([...(again ? [['again', '1']] : []), ...(codec === 'h264' ? [['codec', 'h264']] : [])]);
-      const reply = await api(`/api/cameras/${camera.id}/preview?${query}`);
-      if (!reply.ok) throw new Error();
-      const online = reply.headers.get('x-camera-online') === 'true';
-      const takenAt = Number(reply.headers.get('x-taken-at'));
-      const data = new Uint8Array(await reply.arrayBuffer());
+      let codec = await pickCodec(), reply, data, drawn = false;
+      // A picture this browser cannot draw is asked for again in the next format.
+      for (const name of ORDER.slice(ORDER.indexOf(codec))) {
+        const query = new URLSearchParams([...(again ? [['again', '1']] : []), ...(name === 'hevc' ? [] : [['codec', name]])]);
+        reply = await api(`/api/cameras/${camera.id}/preview?${query}`);
+        if (!reply.ok) throw new Error();
+        data = new Uint8Array(await reply.arrayBuffer());
+        drawn = data.length > 0 && (await still(picture, data, name).catch(() => false));
+        if (drawn || !data.length) break;
+      }
       dot.className = `dot ${online ? 'online' : 'offline'}`;
       dot.title = online ? 'online' : 'sem resposta';
-      const drawn = data.length > 0 && (await still(picture, data).catch(() => false));
       note.hidden = drawn;
       note.textContent = data.length && !drawn ? 'Este navegador não mostra a imagem' : 'Sem imagem por enquanto';
       when.textContent = !online ? 'sem resposta' : drawn ? `online · imagem das ${hhmm(takenAt)}` : 'online';
@@ -211,22 +213,23 @@ function cameraCard(camera) {
   return { node, look };
 }
 
-/** Draws one keyframe. A stacked picture is two lenses: the card shows the top one. */
-async function still(target, data) {
-  const codec = await pickCodec();
-  if (!codec) return false;
+/** Draws one picture. A stacked one is two lenses: the card shows the top one. */
+async function still(target, data, codec) {
   let drawn = false;
-  const decoder = new VideoDecoder({
-    output: frame => {
-      const width = frame.displayWidth, height = frame.displayHeight;
-      const shown = height > width ? height / 2 : height;
-      Object.assign(target, { width, height: shown });
-      target.getContext('2d').drawImage(frame, 0, 0, width, height);
-      frame.close();
-      drawn = true;
-    },
-    error: () => {},
-  });
+  const show = frame => {
+    const width = frame.displayWidth ?? frame.width, height = frame.displayHeight ?? frame.height;
+    const shown = height > width ? height / 2 : height;
+    Object.assign(target, { width, height: shown });
+    target.getContext('2d').drawImage(frame, 0, 0, width, height);
+    frame.close();
+    drawn = true;
+  };
+  if (codec === 'jpeg') {
+    show(await createImageBitmap(new Blob([data], { type: 'image/jpeg' })));
+    return drawn;
+  }
+  if (!window.VideoDecoder) return false;
+  const decoder = new VideoDecoder({ output: show, error: () => {} });
   decoder.configure(CODECS[codec]);
   decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: 0, data }));
   await decoder.flush();
@@ -323,24 +326,39 @@ $('save').onclick = () =>
   });
 
 /* ---------- what can this browser decode? ---------- */
-// The cameras send H.265. Many browsers on Linux have WebCodecs without it: for
-// those the server converts to H.264.
+// The cameras send H.265. When a browser cannot, the server converts: to H.264,
+// or to one JPEG per picture, which any browser draws. Some (LG webOS, observed)
+// say they support a format and then fail, so a failure moves to the next one.
 const CODECS = {
   hevc: { codec: 'hev1.1.6.L150.B0', optimizeForLatency: true },
   h264: { codec: 'avc1.42E033', optimizeForLatency: true },
 };
+const ORDER = ['hevc', 'h264', 'jpeg'];
+const broken = new Set();
 const supported = config => VideoDecoder.isConfigSupported(config).then(answer => !!answer.supported, () => false);
-let chosen = null;
-const pickCodec = () =>
-  (chosen ??= (async () => {
-    if (!window.VideoDecoder) return null;
-    if (await supported(CODECS.hevc)) return 'hevc';
-    return (await supported(CODECS.h264)) ? 'h264' : null;
-  })());
-const asking = codec => (codec === 'h264' ? '?codec=h264' : '');
-const NO_DECODER = window.isSecureContext
-  ? 'Este navegador não decodifica o vídeo. Use outro navegador.'
-  : 'Abra pelo endereço https para o navegador poder decodificar o vídeo.';
+async function pickCodec() {
+  for (const name of ORDER) {
+    if (broken.has(name)) continue;
+    if (name === 'jpeg' || (window.VideoDecoder && (await supported(CODECS[name])))) return name;
+  }
+  return null;
+}
+const asking = codec => (codec === 'hevc' ? '' : `?codec=${codec}`);
+const NO_DECODER = 'Este navegador não conseguiu mostrar o vídeo em nenhum formato.';
+
+/** This format does not work here: forget it and start what was on screen again. */
+function giveUp(current) {
+  if (live !== current) return;
+  // JPEG has nothing after it.
+  if (current.codec === 'jpeg') return videoStatus(NO_DECODER);
+  broken.add(current.codec);
+  current.again();
+}
+
+/** Data keeps arriving and nothing is drawn: the decoder fails without saying. */
+function expectPicture(current) {
+  current.watch ??= setTimeout(() => !current.shown && giveUp(current), 8000);
+}
 
 /* ---------- live view ---------- */
 const canvas = $('view'), ctx = canvas.getContext('2d');
@@ -354,6 +372,7 @@ function closeLive() {
   stopSound();
   stopTalk();
   hold(null);
+  clearTimeout(live.watch);
   live.abort.abort();
   live.decoder?.state === 'configured' && live.decoder.close();
   live = null;
@@ -383,6 +402,7 @@ async function openLive(camera) {
   // No stream is asked for: it would only occupy the camera.
   if (!codec) return videoStatus(NO_DECODER);
   current.codec = codec;
+  current.again = () => openLive(camera);
   videoStatus('Conectando…', true);
   try {
     const reader = (await api(`/api/cameras/${camera.id}/video${asking(codec)}`, { signal: current.abort.signal })).body.getReader();
@@ -398,6 +418,7 @@ async function openLive(camera) {
       while (buffer.length >= 5) {
         const length = new DataView(buffer.buffer, buffer.byteOffset).getUint32(0);
         if (buffer.length < 5 + length) break;
+        expectPicture(current);
         decode(current, buffer[4], (time += 66000), buffer.slice(5, 5 + length));
         buffer = buffer.subarray(5 + length);
       }
@@ -458,6 +479,7 @@ async function play(camera, segments, first) {
   closeLive();
   const abort = (playing = new AbortController());
   const current = (live = { camera, abort, codec, decoder: null, waiting: true });
+  current.again = () => play(camera, segments, first);
   $('history-live').hidden = false;
   let stamp = 0;
   try {
@@ -474,6 +496,7 @@ async function play(camera, segments, first) {
         if (at + 9 + length > bytes.length) break; // still being written
         await wait(began + offset / Number($('speed').value) - performance.now(), abort.signal);
         if (abort.signal.aborted) return;
+        expectPicture(current);
         decode(current, bytes[at + 4], (stamp += 66000), bytes.slice(at + 9, at + 9 + length));
         $('history-status').textContent = `Gravação de ${new Date(segment.start + offset).toLocaleString('pt-BR')}`;
         at += 9 + length;
@@ -523,18 +546,55 @@ function decode(current, flags, timestamp, data) {
   const key = flags & 1;
   // After a loss, hold the last picture until a clean keyframe.
   if (flags & 2) return (current.waiting = true);
+  if (current.codec === 'jpeg') return paint(current, data);
+  if (current.failed) return;
+  const failed = () => {
+    current.failed = true;
+    giveUp(current);
+  };
   if (!current.decoder || current.decoder.state === 'closed') {
-    current.decoder = new VideoDecoder({ output: draw, error: error => videoStatus(`decodificador: ${error.message}`) });
-    current.decoder.configure(CODECS[current.codec]);
+    try {
+      current.decoder = new VideoDecoder({
+        output: frame => {
+          current.shown = true;
+          draw(frame);
+        },
+        error: failed,
+      });
+      current.decoder.configure(CODECS[current.codec]);
+    } catch {
+      return failed();
+    }
     current.waiting = true;
   }
   if (current.waiting && !key) return;
   current.waiting = false;
-  current.decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+  try {
+    current.decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+  } catch {
+    failed();
+  }
+}
+
+/** One JPEG at a time: while one is being drawn, the newer ones are skipped. */
+async function paint(current, data) {
+  if (current.painting) return;
+  current.painting = true;
+  try {
+    const picture = await createImageBitmap(new Blob([data], { type: 'image/jpeg' }));
+    if (live === current) {
+      current.shown = true;
+      draw(picture);
+    } else picture.close();
+  } catch {
+    giveUp(current);
+  }
+  current.painting = false;
 }
 
 function draw(frame) {
-  const width = frame.displayWidth, height = frame.displayHeight;
+  // a decoded video frame, or a JPEG's bitmap
+  const width = frame.displayWidth ?? frame.width, height = frame.displayHeight ?? frame.height;
   const stacked = height > width; // two lenses in one frame
   if ($('lenses').hidden === stacked) $('lenses').hidden = !stacked;
   if (stacked !== stackedPicture) {

@@ -23,7 +23,7 @@ import { nodePlatform } from '@katzcam/core/node';
 
 import { DIAGNOSIS_SECONDS, MAX_AUDIO_BACKLOG, MAX_VIDEO_BACKLOG, PREVIEW_WAIT_MS, REACH_MS, VIRTUAL_INTERFACES } from '../constants.ts';
 import type { Conversion } from '../application/conversion.ts';
-import type { CameraProbe, Converter, VideoSource } from '../application/ports.ts';
+import type { CameraProbe, Converter, Format, VideoSource } from '../application/ports.ts';
 import type { Camera } from '../domain/camera.ts';
 
 /** Where relayed media goes. */
@@ -101,7 +101,7 @@ export function createCameraGateway(log: (line: string) => void = console.log, c
 
   return {
     /** Video messages are [u32 length][u8 flags: 1 key, 2 damaged][Annex B]; audio is raw A-law. */
-    async relay(camera: Camera, media: 'video' | 'audio', userId: string, sink: MediaSink, h264 = false): Promise<void> {
+    async relay(camera: Camera, media: 'video' | 'audio', userId: string, sink: MediaSink, format: Format | null = null): Promise<void> {
       const picture = (data: Uint8Array, flags: number) => {
         const head = Buffer.alloc(5);
         head.writeUInt32BE(data.length, 0);
@@ -109,9 +109,9 @@ export function createCameraGateway(log: (line: string) => void = console.log, c
         sink.write(Buffer.concat([head, data]));
       };
       let converter: Converter | null = null;
-      if (h264 && media === 'video') {
+      if (format && media === 'video') {
         try {
-          converter = conversion!.open(({ data, key }) => {
+          converter = conversion!.open(format, ({ data, key }) => {
             if (sink.backlog() <= MAX_VIDEO_BACKLOG) picture(data, key ? 1 : 0);
           });
         } catch (error) {
